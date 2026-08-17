@@ -19,6 +19,47 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
+## 54. DOCS: sort the wiki by audience and lifetime
+
+**Opened:** 2026-08-17
+**Status:** open
+**Related:** [index.md](index.md) ("Writing guidelines"),
+[rfc12-public-type-declarations.md](rfc12-public-type-declarations.md)
+
+The wiki holds four kinds of document with different audiences and
+different rates of decay, filed in one namespace. Of its 34,126 lines,
+the session log, the backlog, and the RFCs are 82%; the durable
+architecture and subsystem pages are 11%; pages describing removed VTS
+concepts are 3%; and user-facing documentation is under 1%.
+
+That last part is misfiled rather than missing.
+[request-transform.md](request-transform.md) and
+[non-interactive.md](non-interactive.md) are written for applications —
+they open on a `map()` option and show the call — and they are the two
+pages an application author cannot reach, because the cartolina.dev site
+has no documentation section.
+
+The index's writing guidelines sort pages by granularity: overview,
+subsystem, topic. That axis cannot separate a durable ownership contract
+from a dated measurement, since both are topic pages, so findings with a
+short shelf life accumulate beside invariants and the whole reads as a
+pile of trivia.
+
+Sort by audience and lifetime instead:
+
+- reference, user-facing, generated where the source allows — RFC 12
+  covers the generated part and where it lives; the two guides above
+  move to the site as they stand
+- design, contributor-facing, durable — the architecture and subsystem
+  pages, which is what the wiki keeps
+- the record — session log, backlog, RFCs; the index currently lists
+  the first two under "Overview" beside
+  [architecture.md](architecture.md), which is what invites reading the
+  wiki as undifferentiated notes
+- pages about removed code, which mislead hardest because a reader
+  cannot tell from the page that the subject is gone; fold the facts
+  that are still live into the design pages and drop the rest
+
 ## 53. BUG: `convertPositionViewMode` round trip drifts (obj/subj)
 
 **Opened:** 2026-08-17
@@ -357,8 +398,9 @@ also catches worker/main drift), and verify with the screenshot tests.
 ## 42. TOOLING: ship TypeScript types (.d.ts emit + type-only npm package)
 
 **Opened:** 2026-06-18
-**Status:** deferred — explored and intentionally not built; premature
-until there are multiple external TS consumers. Findings recorded below.
+**Status:** open — promoted to RFC 12
+[rfc12-public-type-declarations.md](rfc12-public-type-declarations.md),
+which carries the design. Stays here until that RFC is implemented.
 **Related:** [architecture.md](architecture.md) (Map/Core/LegacyMap
 absorption), [api-and-lifecycle.md](api-and-lifecycle.md).
 
@@ -370,26 +412,27 @@ types to the community `@types/three`. cartolina is TS-authored, so an
 accurate `.d.ts` for the public API is a near-free artifact — the entry
 already type-checks cleanly with full JSDoc.
 
-Why this is deferred rather than done: a prototype confirmed the public type
-graph can be emitted self-contained, but only by giving every legacy ES5
-`.js` module a nameable type. Declaration emit fails on ~86 such modules
-(TS9005/TS9006 "requires using private name"); ~17 are reachable from the
-public surface (the `Map`/`Core`/`LegacyMap` halves slated for TS
-absorption — see architecture.md, plus `position`, `srs`, `surface*`,
-`texture`, `camera`, `credit`, `refframe`, `url`,
-`division-node`, `inspector`). The project already types some of these with
-co-located hand-written `.d.ts` sidecars. Completing the set means either
-*faithful* sidecars (petrifies legacy code we want gone) or *opaque* `any`
-placeholders (carry no real type info). Either way `tsc` will not copy
-source `.d.ts` to the emit outDir, so a copy step is also required.
+Shipping the declarations is not sufficient on its own. The entry
+exports `map()`, `runtimeOptionsFromUrl`, and the type alias `Map`.
+`StyleSpecification` is not among them, so an application assembling a
+style object has no name for what it assembles.
 
-Net: the only genuinely useful output is the public-API `.d.ts`, which
-already exists in source; the rest is `any` plumbing. Not worth it until
-the JS→TS migration reduces the sidecar surface and/or there are real
-external consumers. Do not rewrite the runtime `.js` files solely for emit
-— they are validated only by the screenshot tests.
+This entry was deferred on the reading that declaration emit is blocked
+until the JS→TS migration gives every reachable legacy module a nameable
+type. Measuring the emit instead of the error count does not support
+that. `tsc --emitDeclarationOnly` over both entries reports 67
+TS9005/TS9006 errors and emits regardless; the resulting `viewer.d.ts`
+types every public method, keeps its JSDoc, and holds no `any`. What
+fails is type resolution in the surrounding graph, over twelve distinct
+specifiers: four already have hand-written sidecars in `src` that `tsc`
+does not copy to the emit outDir, five are internal members or public
+getters over legacy objects, and three — `position`, `srs`, `texture` —
+are types an application observes and have no declaration.
 
-Distribution note for when this is taken up: types must ship as a package,
+Do not rewrite the runtime `.js` files solely for emit — they are
+validated only by the screenshot tests.
+
+Distribution note: types must ship as a package,
 because TypeScript resolves types from `node_modules`/disk, never from a
 runtime `import()` URL — shipping a `.d.ts` next to the CDN bundle alone
 does not give consumers types. Options: (a) a full npm package (bundle +
