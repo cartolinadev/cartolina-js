@@ -11,7 +11,8 @@ The protocol is in [layer-protocol.md](layer-protocol.md); the server
 half is in the tileserver session log.
 
 The free-layer style sources fetch `layer.json` (version 1, `url`
-instead of `geodataUrl`, no `style`) with a `caps` query argument built
+instead of `geodataUrl`, `type` `vector-tiles` or `vector`, no `style`)
+with a `caps` query argument built
 by `src/map/capabilities.ts`: `heightcoding.client` when
 `mapHeightcoding` is `'store'`. `MapFreeLayer.parseJson` reads `url`,
 `geodataUrl` and `geodata`, and rejects a version other than 1. There is

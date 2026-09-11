@@ -1,8 +1,15 @@
 # Layer protocol: `layer.json`, client capabilities, geodata versions
 
-How a cartolina-js client and the tileserver agree on a vector free
-layer: the layer document, the capabilities the client advertises, the
-tile URL the server answers with, and the tile payload versions.
+How a cartolina-js client and the tileserver agree on a vector layer:
+the layer document, the capabilities the client advertises, the tile
+URL the server answers with, and the tile payload versions.
+
+Terminology: a **vector layer** is served as **vector tiles** (a
+pyramid) or as one file; **geodata** names only the legacy payload
+format, the VTS JSON in versions 1 and 2, never the layer or its data.
+Bound layers become **raster layers** and **raster tiles** when they
+migrate to `layer.json`. Identifiers in the code (`GeodataVectorTiled`,
+`GeodataFileInfo`, `MapFreeLayer`) keep their VTS names until touched.
 
 ## The layer document
 
@@ -13,7 +20,7 @@ accepts version 1:
 ```json
 {
   "version": 1,
-  "type": "geodata-tiles",
+  "type": "vector-tiles",
   "credits": { "openfreemap": { "notice": "..." } },
   "lodRange": [1, 15],
   "tileRange": [[0, 0], [0, 0]],
@@ -27,9 +34,15 @@ accepts version 1:
 like a raster source's `url`. Everything after `?` is opaque to the
 client.
 
+`type` is `vector-tiles` for a tile pyramid and `vector` for one file
+(a monolithic layer, whose document carries `extents` instead of the
+tile coverage).
+
 The tileserver keeps serving `freelayer.json`, the older form of the
-same document: `geodataUrl` instead of `url`, no `version`, and the
-served stylesheet under `style`. `MapFreeLayer.parseJson` reads both.
+same document: `geodataUrl` instead of `url`, no `version`, the VTS
+type names `geodata-tiles` and `geodata`, and the served stylesheet
+under `style`. `MapFreeLayer.parseJson` reads both and normalizes the
+type names.
 The style engine compiles the Cartolina style into the free layer's
 stylesheet, so `layer.json` carries no `style`; only the legacy
 mapConfig path (`src/compat/mapconfig-to-style.ts`) reads it, and that

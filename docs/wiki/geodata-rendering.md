@@ -35,6 +35,13 @@ features rendered over the terrain.
 
 On the public API, the relevant concept is exposed as label layers.
 
+At the tileserver interface the terms are fixed by
+[layer-protocol.md](layer-protocol.md): the layers are **vector layers**
+and their tiles **vector tiles** (`layer.json` types `vector` and
+`vector-tiles`); "geodata" names only the legacy payload format, the
+VTS JSON in versions 1 and 2. Bound layers become raster layers and
+raster tiles the same way.
+
 The code also calls the layer sources **free layers** — another VTS-era
 name for any data layer not tightly coupled to a specific terrain tile
 mesh. Free layers come in two forms:

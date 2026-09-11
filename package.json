@@ -1,6 +1,6 @@
 {
   "name": "cartolina-js",
-  "version": "2.60.3-feature_vector_tiles.51448b74",
+  "version": "2.60.4-feature_vector_tiles.12211cf0",
   "description": "A 3D terrain cartography engine",
   "main": "src/viewer/index.ts",
   "exports": {

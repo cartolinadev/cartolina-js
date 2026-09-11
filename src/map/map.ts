@@ -1198,7 +1198,7 @@ class Map {
                         && layer.stylesheet
                         && layer.stylesheet.isReady()) {
 
-                        if (layer.type === 'geodata') {
+                        if (layer.type === 'vector') {
                             // monolithic geodata job collection
                             mapDraw.drawMonoliticGeodata(layer);
                         } else {

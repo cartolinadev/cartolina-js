@@ -7,8 +7,9 @@ import {utilsUrl} from '../utils/url';
 
 
 /**
- * A geodata free layer: a monolithic (`type: 'geodata'`) or tiled
- * (`type: 'geodata-tiles'`) vector overlay drawn above the terrain.
+ * A vector free layer: a monolithic (`type: 'vector'`) or tiled
+ * (`type: 'vector-tiles'`) overlay drawn above the terrain. The VTS
+ * names `geodata` and `geodata-tiles` are accepted and normalized.
  *
  * @param map the owning legacy map
  * @param json free layer definition object, or a URL string to fetch it
@@ -100,12 +101,14 @@ MapFreeLayer.prototype.parseJson = function(json) {
 
     this.id = json['id'] || null;
     this.type = json['type'] || 'basic';
+    if (this.type == 'geodata') this.type = 'vector';
+    if (this.type == 'geodata-tiles') this.type = 'vector-tiles';
     this.metaUrl = this.processUrl(json['metaUrl'], '');
     this.geodataUrl = this.processUrl(
         json['url'] || json['geodataUrl'] || json['geodata'], '');
     this.lodRange = json['lodRange'] || [0,0];
     this.tileRange = json['tileRange'] || [[0,0],[0,0]];
-    this.geodata = (this.type == 'geodata' || this.type == 'geodata-tiles');
+    this.geodata = (this.type == 'vector' || this.type == 'vector-tiles');
     this.credits = json['credits'] || [];
     this.displaySize = json['displaySize'] || 1024;
 

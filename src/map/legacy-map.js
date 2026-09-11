@@ -298,14 +298,16 @@ Map.prototype.getVisibleCredits = function() {
 };
 
 
-// The only surviving free-layer source kinds are 'geodata' and
-// 'geodata-tiles'. URL-backed layers are checked once loaded in
-// MapFreeLayer's onLoaded (free-layer.js).
+// The only free-layer source kinds are 'vector' and 'vector-tiles',
+// also under their VTS names 'geodata' and 'geodata-tiles'. URL-backed
+// layers are checked once loaded in MapFreeLayer's onLoaded
+// (free-layer.js).
 function isRecognizedFreeLayerType(layer) {
     if (typeof layer === 'string') return true;
     if (layer instanceof MapFreeLayer) return !layer.ready || layer.geodata;
     if (layer == null || typeof layer !== 'object') return false;
-    return layer['type'] === 'geodata' || layer['type'] === 'geodata-tiles';
+    return ['vector', 'vector-tiles', 'geodata', 'geodata-tiles']
+        .includes(layer['type']);
 }
 
 

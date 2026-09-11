@@ -72,15 +72,17 @@ export type TmsSourceDefinition =
 
 /**
  * Inline definition of a `cartolina-freelayer` source: a monolithic
- * (`type: 'geodata'`) or tiled (`type: 'geodata-tiles'`) geodata
+ * (`type: 'vector'`) or tiled (`type: 'vector-tiles'`) layer
  * definition, the same shapes a `cartolina-freelayer` URL resolves
- * to.
+ * to; the VTS names `geodata` and `geodata-tiles` are accepted.
  *
  * The payload is `Record<string, unknown>`: the geodata itself is
  * untyped here, a gap against the strict typing the styling layers
  * carry. It should get a real geodata schema.
  */
 export type FreeLayerSourceDefinition =
+    | ({ type: 'vector' } & Record<string, unknown>)
+    | ({ type: 'vector-tiles' } & Record<string, unknown>)
     | ({ type: 'geodata' } & Record<string, unknown>)
     | ({ type: 'geodata-tiles' } & Record<string, unknown>);
 

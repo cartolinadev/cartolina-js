@@ -2,5 +2,5 @@
 // Do not edit manually.
 
 export default function getVersion(): string {
-    return '2.60.3-feature_vector_tiles.51448b74';
+    return '2.60.4-feature_vector_tiles.12211cf0';
 }
