@@ -23,6 +23,66 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
+<a id="backlog-70"></a>
+## 70. Possible bugs and suboptimalities in glyph rendering
+
+**Opened:** 2026-09-11
+**Status:** open
+**Related:** `src/map/geodata-processor/worker-pointarray.js`,
+`src/map/geodata-processor/worker-linestring.js`,
+`src/renderer/gpu/group.js`, `src/renderer/gpu/shaders.js`,
+`src/viewer-config.ts`, `tools/font-generator`
+
+Three observations from tracing `label-size`/`line-width` unit
+conversion and glyph antialiasing. None is yet confirmed as a visible
+regression: the shipped styles do not exercise the first two paths.
+
+**1. The `'points'` unit conversion multiplies by `devicePixelRatio`.**
+`worker-pointarray.js:174-176` and `worker-linestring.js:74-76`
+convert a `'points'`-unit size with
+`factor = globals.pixelFactor / ((1/72) * 96)`, where `pixelFactor` is
+`window.devicePixelRatio` (`geodata-view.js:240,246` ->
+`worker-main.js:480`). The `'pixels'` unit (the default for both
+properties) applies no such factor. Label/line geometry is built in
+apparent/CSS-pixel logical space (`rendering-sizes.md`), which is
+dpr-independent by design, so the `dpr` term in the points conversion
+looks like it should not be there: it would render a `'points'`-sized
+label or line twice as large on a `dpr=2` display as on `dpr=1` for
+the same declared value, while a `'pixels'`-sized one stays constant.
+Not yet observed in practice — none of the example styles in this
+repo set `label-size-units` or `line-width-units` (checked every
+`.json` file in the repo, `demos/map/styles/*.json` included), so
+they all fall back to the `'pixels'`/`'meters'` defaults and never
+reach this branch.
+
+**2. The 96 used in that conversion is a separate, hardcoded
+constant.** It is not tied to `rendererCssDpi`
+(`viewer-config.ts:419`, default 96, runtime-configurable), which only
+feeds `vertical-exaggeration.ts`'s screen-to-physical-distance
+calculation. The two currently agree only because both default to 96.
+Not a bug by itself, but worth a deliberate decision on whether the
+point-to-pixel conversion should read `rendererCssDpi` instead of a
+literal 96 — that is a design question (should point-sized text
+calibrate to the same physical-DPI assumption as vertical
+exaggeration?), not a pure bugfix.
+
+**3. Glyph antialiasing gamma is not divided by `devicePixelRatio`.**
+`group.js:486` computes
+`job.gamma = [outline[2] * 1.4142 / job.size, outline[3] * 1.4142 /
+job.size]` from the declared CSS-pixel label size alone, with no `dpr`
+term anywhere in the gamma computation (`draw.js`'s other `gamma`
+locals are the same). MapLibre's equivalent SDF fragment shader
+(`symbol_sdf.fragment.glsl`) computes
+`EDGE_GAMMA = 0.105 / u_device_pixel_ratio` before applying it, so the
+antialiased edge stays pinned to about one physical pixel regardless
+of screen density. Cartolina's fixed gamma does not shrink on a
+higher-`dpr` screen, so the smoothstep transition band covers
+proportionally more physical pixels there — softer glyph edges on
+HiDPI. This is independent of the baked SDF resolution itself, which
+matches MapLibre/Mapbox's `tiny-sdf` defaults exactly (fontSize 24,
+radius 8, cutoff 0.25 — confirmed against the production `noto.fnt`
+built by `tools/font-generator`).
+
 <a id="backlog-69"></a>
 ## 69. BUG: monolithic labels on the far side of the globe draw on screen
 
