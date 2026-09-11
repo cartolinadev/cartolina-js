@@ -64,10 +64,6 @@ class WorkerHeightcodingJobs {
             const bbox = group.bbox;
             const planar = bbox === undefined;
 
-            // A planar group is delivered in its tile's spatial division
-            // SRS, so only a tiled job can place it.
-            if (planar && !tile) continue;
-
             // The builders draw triangulated polygons; planar polygons
             // are rings and are left out.
             if (planar) delete group.polygons;
@@ -75,7 +71,7 @@ class WorkerHeightcodingJobs {
             const base = index;
             const metadata = group.heightcoding;
             const coordinates = planar
-                ? readTileCoordinates(group, tile!)
+                ? readPlanarCoordinates(group, tile)
                 : readPhysicalCoordinates(group, bbox);
             let coordinateIndex = 0;
 
@@ -202,7 +198,11 @@ type Geodata = {
 };
 
 
-/** A delivered group; a planar (version 2) group has no bbox. */
+/**
+ * A delivered group: version 1 carries a 3D bbox; a planar (version 2)
+ * group carries none. A tiled layer's planar group is quantized against
+ * its tile's extents, a monolithic layer's carries store positions.
+ */
 type GeodataGroup = {
     bbox?: [number[], number[]];
     resolution?: number;
@@ -211,9 +211,6 @@ type GeodataGroup = {
     polygons?: { vertices?: number[] }[];
     heightcoding?: ([number, number, number] | null)[];
 };
-
-
-type Extents = { ll: number[]; ur: number[] };
 
 
 /**
@@ -295,6 +292,9 @@ function retainGroup(
 }
 
 
+type Extents = { ll: number[]; ur: number[] };
+
+
 /**
  * Extents of a tile in its spatial division node's SRS. Tile rows count
  * down from the node's upper edge, the inverse of
@@ -319,22 +319,33 @@ function tileExtents(
 }
 
 
-/** Planar coordinates de-quantized against the tile extents. */
-function readTileCoordinates(
+/**
+ * Planar coordinates as store positions: de-quantized against the tile
+ * extents of a tiled job, as delivered for a monolithic one.
+ */
+function readPlanarCoordinates(
     group: GeodataGroup,
-    extents: Extents,
+    tile: Extents | null,
 ): number[][] {
+
+    const result: number[][] = [];
+
+    if (!tile) {
+
+        visitCoordinates(group, (target, offset) => result.push(
+            [target[offset], target[offset + 1]]));
+        return result;
+    }
 
     const resolution = group.resolution ?? 4096;
     const scale = [
-        (extents.ur[0] - extents.ll[0]) / resolution,
-        (extents.ur[1] - extents.ll[1]) / resolution,
+        (tile.ur[0] - tile.ll[0]) / resolution,
+        (tile.ur[1] - tile.ll[1]) / resolution,
     ];
-    const result: number[][] = [];
 
     visitCoordinates(group, (target, offset) => result.push([
-        extents.ll[0] + target[offset] * scale[0],
-        extents.ll[1] + target[offset + 1] * scale[1],
+        tile.ll[0] + target[offset] * scale[0],
+        tile.ll[1] + target[offset + 1] * scale[1],
     ]));
 
     return result;
@@ -400,7 +411,9 @@ function rebuild(job: Job): Geodata | null {
                 maximum[axis] = Math.max(maximum[axis], point[axis]);
             }
 
-        const resolution = group.resolution ?? 4096;
+        // The builders' finest resolution: this box only carries the
+        // positions into them.
+        const resolution = 2 << 20;
         const scale = [
             resolution / (maximum[0] - minimum[0] + 1),
             resolution / (maximum[1] - minimum[1] + 1),
@@ -418,6 +431,7 @@ function rebuild(job: Job): Geodata | null {
                     (point[axis] - minimum[axis]) * scale[axis]);
         });
 
+        group.resolution = resolution;
         group.bbox = [minimum, maximum];
         built.push(group);
     }

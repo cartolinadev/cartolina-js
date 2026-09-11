@@ -18,9 +18,11 @@ by `src/map/capabilities.ts`: `heightcoding.client` when
 no fallback to `freelayer.json`; the tileserver deploys first.
 
 The payload now decides the processing. `MapGeodataView` opens a
-heightcoding job for every tile; `WorkerHeightcodingJobs.register`
-places planar (version 2) groups from the tile's extents in the node's
-SRS with no projection, takes builder float-height entries as before,
+heightcoding job for every payload; `WorkerHeightcodingJobs.register`
+places planar (version 2) groups as store positions with no projection
+(tile-space integers against the tile's extents in the node's SRS, plain
+navigation-SRS coordinates for a monolithic layer), takes builder
+float-height entries as before,
 and reports a plain 3D payload as unused, which renders as delivered.
 `mapHeightcoding` only selects what is advertised. Planar polygon
 features are dropped at parse (backlog 67); backlog 64 is scheduled for

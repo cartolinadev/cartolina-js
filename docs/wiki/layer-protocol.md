@@ -75,31 +75,39 @@ source layer: `id` is the layer name (`place`, `mountain_peak`, ...),
 in the physical SRS, and integer coordinates in `[0, resolution]`
 against it. Polygons are triangulated: `vertices`, `surface`, `borders`.
 
-**Version 2** adds the planar group: no `bbox`, two integer coordinates
-per vertex against the tile's extents in the tile's spatial division
-SRS (`[0, 0]` is the lower-left corner, y up), and polygons as rings:
+**Version 2** adds the planar group: two coordinates per vertex, no
+`bbox`, and polygons as rings:
 
 ```json
 {"id": "...", "properties": {...},
  "polygons": [{"exterior": [[x, y], ...], "interiors": [[[x, y], ...]]}]}
 ```
 
-The tileserver serves version 2 on the `nohtc` URL. A version 2 tile may
-also contain version 1 groups.
+In a tile, a planar group has a `resolution` and integer coordinates in
+tile space: `[0, 0]` is the tile's lower-left corner in its spatial
+division SRS, `[resolution, resolution]` the upper-right, y up, and
+features may lie outside, as in MVT. In a monolithic (`geodata`) layer
+the group has no `resolution` and its coordinates are plain values in
+the reference frame's navigation SRS. The tileserver serves version 2 on
+the `nohtc` URL. A version 2 document may also contain version 1 groups.
 
 `WorkerHeightcodingJobs.register` decides per group: a planar group's
-coordinates are elevation store positions in the tile's node; a version
-1 group with builder `heightcoding` entries (float heights, RFC 13)
-takes its positions from those entries; any other version 1 group
-renders as delivered. Planar polygon features are dropped at parse until
-the client triangulates them ([backlog 67](backlog.md#backlog-67)). So a
-client that advertised nothing and receives a planar tile still renders
-it through the store, and a client in store mode that receives a version
-1 tile renders it server-heightcoded.
+coordinates are elevation store positions, de-quantized against the
+tile's extents for a tiled job and as delivered for a monolithic one; a
+version 1
+group with builder `heightcoding` entries (float heights, RFC 13) takes
+its positions from those entries; any other version 1 group renders as
+delivered. Planar polygon features are dropped at parse until the client
+triangulates them ([backlog 67](backlog.md#backlog-67)). So a client
+that advertised nothing and receives a planar document still renders it
+through the store, and a client in store mode that receives a version 1
+document renders it server-heightcoded.
 
 ## MVT (step 2, planned)
 
-The planar payload in Mapbox Vector Tile encoding: one MVT layer per
+Tiled layers only; a monolithic layer stays on JSON
+([backlog 68](backlog.md#backlog-68)). The planar payload in Mapbox
+Vector Tile encoding: one MVT layer per
 group (`name` = group id, `extent` = resolution), y down (the client
 flips), feature `id` = the upstream id, string properties including
 `id_`, polygons as rings with MVT winding. Content type

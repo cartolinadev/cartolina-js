@@ -23,6 +23,35 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
+<a id="backlog-69"></a>
+## 69. BUG: monolithic labels on the far side of the globe draw on screen
+
+**Opened:** 2026-09-11
+**Status:** open
+**Related:** `src/map/geodata-view.js`, the label draw path
+
+With a monolithic (`geodata`) peak layer covering the whole planet, a
+view of the Sierra Nevada draws the labels of two Pacific island peaks
+(Tahiti, Samoa) among the local ones, at stable screen positions. The
+delivered coordinates are correct in both the server-heightcoded and
+the planar file, and the artefact is identical in legacy and store
+mode, so it is in the draw path: a point behind the camera projects
+onto the screen as if in front. Cull labels whose physical position is
+behind the camera plane or below the horizon before placement.
+
+<a id="backlog-68"></a>
+## 68. No binary form for monolithic vector layers
+
+**Opened:** 2026-09-11
+**Status:** open
+**Related:** [layer-protocol.md](layer-protocol.md)
+
+A monolithic (`geodata`) layer is one file, not a tile, so the MVT step
+of the vector-tiles work does not apply to it: MVT quantizes against a
+tile, a bespoke PBF is a format to maintain, and GeoPackage needs SQLite
+in the browser. It stays on planar JSON. If a binary form is ever
+needed, FlatGeobuf is the candidate: one file, binary, with a JS reader.
+
 <a id="backlog-67"></a>
 ## 67. Planar polygon features are dropped at parse
 
