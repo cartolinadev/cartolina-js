@@ -209,7 +209,8 @@ export class MapStyle {
                     legacyMap.url.baseUrl)
                 : new MapFreeLayer(legacyMap, MapStyle.slapResource(
                     legacyMap.url.processUrl(sourceSpec.url),
-                    'layer.json' + capabilities.capsQuery(map.config))));
+                    'layer.json'
+                        + capabilities.capsQuery(map.config, 'vector'))));
         }
 
         // illumination: a style that asks for it without naming its own
@@ -824,7 +825,7 @@ export class MapStyle {
         // Fetch the definition for a URL source; inline resolves now.
         const [definition, baseUrl] = await MapStyle.resolveSourceDefinition(
             this.map_, sourceSpec,
-            'layer.json' + capabilities.capsQuery(this.map_.config),
+            'layer.json' + capabilities.capsQuery(this.map_.config, 'vector'),
             'Source');
 
         const freeLayer = new MapFreeLayer(legacyMap, definition, baseUrl);

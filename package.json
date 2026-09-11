@@ -1,6 +1,6 @@
 {
   "name": "cartolina-js",
-  "version": "2.60.4-feature_vector_tiles.12211cf0",
+  "version": "2.60.5-feature_vector_tiles.cec45e9c",
   "description": "A 3D terrain cartography engine",
   "main": "src/viewer/index.ts",
   "exports": {
@@ -69,8 +69,10 @@
     "webpack-dev-server": "^6.0.0"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
     "earcut": "^3.2.3",
     "geographiclib": "^1.50.0",
+    "pbf": "^5.1.2",
     "proj4": "^2.19.10",
     "ts-loader": "^8.4.0"
   }

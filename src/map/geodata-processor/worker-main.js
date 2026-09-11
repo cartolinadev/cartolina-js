@@ -11,6 +11,7 @@ import {postGroupMessageFast as postGroupMessageFast_,
         postGroupMessageLite as postGroupMessageLite_, optimizeGroupMessages as optimizeGroupMessages_,
         postPackedMessage as postPackedMessage_, postPackedMessages as postPackedMessages_} from './worker-message.js';
 import WorkerHeightcodingJobs from './worker-heightcoding';
+import * as mvt from './worker-mvt';
 
 import * as vts from '../../constants';
 
@@ -550,7 +551,10 @@ self.onmessage = function (e) {
         break;
 
     case 'processGeodataRaw':
-        data = Utf8ArrayToStr(data);
+        // the payload decides its format: JSON opens with a brace,
+        // anything else is a Mapbox vector tile
+        data = (new Uint8Array(data, 0, 1)[0] === 0x7B)
+            ? Utf8ArrayToStr(data) : mvt.decode(data);
 
     case 'processGeodata':
         var renderState = getRenderState(message);

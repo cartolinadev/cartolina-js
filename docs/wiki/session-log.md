@@ -3,6 +3,20 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-11 — Vector tiles decoded from Mapbox vector tiles
+
+Goal: fewer bytes and less parsing per vector tile. `capsQuery` adds
+`format.mvt` when `mapVectorTilesMvt` (new construction option, default
+on) holds together with `mapHeightcoding: 'store'` and the worker
+fetch; the tileserver then serves `.pbf` tiles. The worker decides by
+the payload's first byte: `{` is JSON, anything else goes to
+`worker-mvt.ts`, which decodes with `pbf` and `@mapbox/vector-tile`
+(new runtime dependencies) into the same planar tile groups the JSON
+parse produces, y flipped upward. Everything after the parse is
+unchanged; polygons are still left out (backlog 67). Monolithic layers
+stay on JSON (backlog 68). Protocol in
+[layer-protocol.md](layer-protocol.md).
+
 ## 2026-09-11 — Vector layers: `layer.json`, client capabilities, planar tiles
 
 Goal: let a client that heightcodes geodata itself get tiles the

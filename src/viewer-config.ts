@@ -604,6 +604,11 @@ const catalogue = {
         visibility: 'construction',
     }),
 
+    /** Advertises the Mapbox vector tile format to the tileserver for
+     *  vector layers the elevation store heightcodes (`mapHeightcoding`
+     *  `'store'`, fetched in the worker). Read once at construction. */
+    mapVectorTilesMvt: bool(true, 'construction'),
+
     /** Releases a tiled store-heightcoding tile's retained worker job
      *  and terrain sample set once it settles at its fixed target gsd;
      *  a later view re-parses. Tiled geodata only. Read once at

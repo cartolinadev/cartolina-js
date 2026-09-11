@@ -66,7 +66,7 @@ treats the set as unordered and ignores names it does not know.
 | capability | advertised when | server answer |
 |---|---|---|
 | `heightcoding.client` | `mapHeightcoding: 'store'` | `url` carries `nohtc`: planar tiles, no server heightcoding |
-| `format.mvt` | MVT step, not yet implemented | `url` carries `fmt=mvt`; requires `heightcoding.client`, otherwise HTTP 400 |
+| `format.mvt` | `mapVectorTilesMvt` (default on) with `mapHeightcoding: 'store'` and the worker fetch | `url` names `.pbf` tiles: Mapbox vector tiles; requires `heightcoding.client`, otherwise HTTP 400 |
 
 The negotiation is one round: the client asks once, the server answers
 with URLs, and the client uses them without interpreting the qualifiers.
@@ -116,17 +116,23 @@ that advertised nothing and receives a planar document still renders it
 through the store, and a client in store mode that receives a version 1
 document renders it server-heightcoded.
 
-## MVT (step 2, planned)
+## Mapbox vector tiles
 
-Tiled layers only; a monolithic layer stays on JSON
-([backlog 68](backlog.md#backlog-68)). The planar payload in Mapbox
-Vector Tile encoding: one MVT layer per
-group (`name` = group id, `extent` = resolution), y down (the client
-flips), feature `id` = the upstream id, string properties including
-`id_`, polygons as rings with MVT winding. Content type
-`application/vnd.mapbox-vector-tile`. The client tells the two apart by
-the first byte: `{` is JSON, so a server that declines the capability
-is still handled.
+A client that advertises `format.mvt` gets `{lod}-{x}-{y}.pbf?gr=N`:
+the planar tile payload in Mapbox Vector Tile encoding, content type
+`application/vnd.mapbox-vector-tile`. Tiled layers only; a monolithic
+layer stays on JSON ([backlog 68](backlog.md#backlog-68)).
+
+The mapping to the planar tile group is one to one: an MVT layer is a
+group (`name` = group id, `extent` = resolution), coordinates are the
+same tile-space integers with y growing downward (the decoder flips
+them), the feature `id` is the upstream id which is also the `id_`
+property, property values are strings, polygons are rings with MVT
+winding.
+
+The worker (`worker-main.js`, `worker-mvt.ts`) decides by the payload:
+a first byte `{` is JSON, anything else is decoded as MVT into planar
+tile groups.
 
 ## Rollout
 
