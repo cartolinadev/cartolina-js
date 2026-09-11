@@ -5,6 +5,49 @@ closed for another reason (superseded, promoted to an RFC, subsumed by another
 change). Entries keep the sequential number they were assigned in the active
 backlog, in order of when they were opened; numbers are not reused.
 
+<a id="backlog-64"></a>
+## 64. Shift geodata de-quantization from the builders to the parse boundary
+
+**Opened:** 2026-09-05
+**Status:** implemented 2026-09-11
+**Related:** `src/map/geodata-processor/worker-main.js`,
+`src/map/geodata-processor/worker-heightcoding.ts`, the `worker-*`
+geometry builders
+
+Delivered geodata carries each coordinate as a quantized integer against
+a group's bbox and resolution. The geometry builders de-quantize every
+vertex themselves, multiplying by `forceScale` (bbox extent over
+resolution) as they read it, once per style layer the group passes
+through. Client heightcoding then works the other way: `rebuild`
+requantizes its physical positions into that integer form so the same
+builders can de-quantize them again.
+
+Decode the delivered format once, at parse, into physical coordinates,
+and let the builders and the heightcoding rebuild work in physical
+throughout. Nothing downstream then depends on the quantized transport,
+which is what the move to MVT needs: when the delivered format changes,
+only the parse step changes with it.
+
+The relocation lives in the shared geometry path, so it touches legacy
+rendering and must preserve the builders' other coordinate modes exactly
+— the `forceOrigin`/`tileX` origin subtraction, the `geocent` surface
+normals, and the `forceScale2` inverse the polygon extrusion uses.
+Heightcoding stops requantizing, so its geometry gains sub-coordinate
+precision and the rebuild drops the round-trip it does today. The change
+is memory-neutral; its gains are the removed round-trip and confining the
+format to one place. Legacy output stays identical; heightcoding output
+changes sub-coordinate, so a physical-level comparison and screenshots
+check it rather than byte invariance.
+
+**Resolution:** `worker-geodata.ts` decodes a delivered document once, at
+the worker entry: a version 1 group's coordinates become physical offsets
+from its `bbox` corner and `resolution` is dropped. The builders lost
+their `forceScale` multiplication and the polygon extrusion its
+`forceScale2` inverse, and the never-enabled `forceOrigin`/`tileX`
+mode is gone; the `geocent` normals are untouched. The heightcoding rebuild writes offsets directly, so
+nothing on the client quantizes any more. MVT decodes into the planar
+form and goes through the same entry.
+
 <a id="backlog-62"></a>
 ## 62. Store heightcoding: unbounded publications, desktop-sized caches
 

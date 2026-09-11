@@ -4,6 +4,8 @@
 
 import proj4 from 'proj4';
 
+import * as workerGeodata from './worker-geodata';
+
 
 /**
  * The worker-side registry of retained heightcoding jobs, keyed by job id.
@@ -193,24 +195,10 @@ class WorkerHeightcodingJobs {
 }
 
 
-type Geodata = {
-    groups?: GeodataGroup[];
-};
+type Geodata = workerGeodata.Geodata;
 
 
-/**
- * A delivered group: version 1 carries a 3D bbox; a planar (version 2)
- * group carries none. A tiled layer's planar group is quantized against
- * its tile's extents, a monolithic layer's carries store positions.
- */
-type GeodataGroup = {
-    bbox?: [number[], number[]];
-    resolution?: number;
-    points?: { points?: number[][] }[];
-    lines?: { lines?: number[][][] }[];
-    polygons?: { vertices?: number[] }[];
-    heightcoding?: ([number, number, number] | null)[];
-};
+type GeodataGroup = workerGeodata.GeodataGroup;
 
 
 /**
@@ -352,24 +340,18 @@ function readPlanarCoordinates(
 }
 
 
-/** Version 1 coordinates de-quantized against the group's bbox. */
+/** Version 1 coordinates: physical offsets from the group's bbox corner. */
 function readPhysicalCoordinates(
     group: GeodataGroup,
     bbox: [number[], number[]],
 ): number[][] {
 
-    const resolution = group.resolution ?? 4096;
-    const scale = [
-        (bbox[1][0] - bbox[0][0]) / resolution,
-        (bbox[1][1] - bbox[0][1]) / resolution,
-        (bbox[1][2] - bbox[0][2]) / resolution,
-    ];
     const result: number[][] = [];
 
     visitCoordinates(group, (target, offset) => result.push([
-        bbox[0][0] + target[offset] * scale[0],
-        bbox[0][1] + target[offset + 1] * scale[1],
-        bbox[0][2] + target[offset + 2] * scale[2],
+        bbox[0][0] + target[offset],
+        bbox[0][1] + target[offset + 1],
+        bbox[0][2] + target[offset + 2],
     ]));
 
     return result;
@@ -411,27 +393,17 @@ function rebuild(job: Job): Geodata | null {
                 maximum[axis] = Math.max(maximum[axis], point[axis]);
             }
 
-        // The builders' finest resolution: this box only carries the
-        // positions into them.
-        const resolution = 2 << 20;
-        const scale = [
-            resolution / (maximum[0] - minimum[0] + 1),
-            resolution / (maximum[1] - minimum[1] + 1),
-            resolution / (maximum[2] - minimum[2] + 1),
-        ];
-
         let index = 0;
 
+        // The decoded form: offsets from the box corner.
         visitCoordinates(group, (target, offset) => {
 
             const point = physical[index++];
 
             for (let axis = 0; axis < 3; axis++)
-                target[offset + axis] = Math.round(
-                    (point[axis] - minimum[axis]) * scale[axis]);
+                target[offset + axis] = point[axis] - minimum[axis];
         });
 
-        group.resolution = resolution;
         group.bbox = [minimum, maximum];
         built.push(group);
     }

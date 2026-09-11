@@ -3,6 +3,18 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-11 — Geodata decoded once at the worker entry (backlog 64)
+
+Goal: one place that knows the delivered form. `worker-geodata.ts`
+decodes a parsed document in place: a version 1 group's integers become
+physical offsets from its `bbox` corner and `resolution` goes away; a
+planar group is left to the heightcoding job. The builders no longer
+multiply by `forceScale`, the polygon extrusion no longer divides by
+its inverse, and the `forceOrigin`/`tileX` mode, which nothing ever
+enabled, is removed; the heightcoding rebuild writes offsets instead of
+requantizing. Legacy output is unchanged up to the float arithmetic;
+store-heightcoded output keeps full precision.
+
 ## 2026-09-11 — Vector tiles decoded from Mapbox vector tiles
 
 Goal: fewer bytes and less parsing per vector tile. `capsQuery` adds

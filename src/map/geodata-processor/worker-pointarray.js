@@ -220,11 +220,7 @@ var processPointArrayPass = function(pointArray, lod, style, featureIndex, zInde
 
     
     var center = [0,0,0];
-    var forceOrigin = globals.forceOrigin;
     var bboxMin = globals.bboxMin;
-    var tileX = globals.tileX;
-    var tileY = globals.tileY;
-    var forceScale = globals.forceScale;
     var labelBBox, iconBBox, p, p1, p2, pp, pp2;
 
     var generatePoint = (function(pindex) {
@@ -304,14 +300,6 @@ var processPointArrayPass = function(pointArray, lod, style, featureIndex, zInde
         p = points[0];
         p1 = [p[0], p[1], p[2]];
 
-        if (forceOrigin) {
-            p1 = [p1[0] - tileX, p1[1] - tileY, p1[2]];
-        }
-
-        if (forceScale != null) {
-            p1 = [p1[0] * forceScale[0], p1[1] * forceScale[1], p1[2] * forceScale[2]];
-        }
-
         if (length == 0) {
             return p1;
         }
@@ -319,14 +307,6 @@ var processPointArrayPass = function(pointArray, lod, style, featureIndex, zInde
         for (var k = 0, lk = points.length - 1; k < lk; k++) {
             p = points[k+1];
             p2 = [p[0], p[1], p[2]];
-
-            if (forceOrigin) {
-                p2 = [p2[0] - tileX, p2[1] - tileY, p2[2]];
-            }
-
-            if (forceScale != null) {
-                p2 = [p2[0] * forceScale[0], p2[1] * forceScale[1], p2[2] * forceScale[2]];
-            }
 
             var dx = p2[0] - p1[0], dy = p2[1] - p1[1], dz = p2[2] - p1[2]; 
             var l = Math.sqrt(dx*dx+dy*dy+dz*dz);
@@ -365,25 +345,9 @@ var processPointArrayPass = function(pointArray, lod, style, featureIndex, zInde
                 p = points[i];
                 p1 = [p[0], p[1], p[2]];
 
-                if (forceOrigin) {
-                    p1 = [p1[0] - tileX, p1[1] - tileY, p1[2]];
-                }
-        
-                if (forceScale != null) {
-                    p1 = [p1[0] * forceScale[0], p1[1] * forceScale[1], p1[2] * forceScale[2]];
-                }
-                
                 if (i + 1 < li) {
                     p = points[i+1];
                     p2 = [p[0], p[1], p[2]];
-
-                    if (forceOrigin) {
-                        p2 = [p2[0] - tileX, p2[1] - tileY, p2[2]];
-                    }
-            
-                    if (forceScale != null) {
-                        p2 = [p2[0] * forceScale[0], p2[1] * forceScale[1], p2[2] * forceScale[2]];
-                    }
 
                     var dx = p2[0] - p1[0], dy = p2[1] - p1[1], dz = p2[2] - p1[2]; 
                     var l = Math.sqrt(dx*dx+dy*dy+dz*dz);
@@ -672,11 +636,7 @@ var processPointArrayVSwitchPass = function(pointArray, lod, style, featureIndex
     }
 
     var center = [0,0,0];
-    var forceOrigin = globals.forceOrigin;
     var bboxMin = globals.bboxMin;
-    var tileX = globals.tileX;
-    var tileY = globals.tileY;
-    var forceScale = globals.forceScale;
     var p, p1;
 
     for (g = 0, gl = pointsGroups.length; g < gl; g++) {
@@ -688,14 +648,6 @@ var processPointArrayVSwitchPass = function(pointArray, lod, style, featureIndex
             for (i = 0, li = points.length; i < li; i++) {
                 p = points[i];
                 p1 = [p[0], p[1], p[2]];
-        
-                if (forceOrigin) {
-                    p1 = [p1[0] - tileX, p1[1] - tileY, p1[2]];
-                }
-        
-                if (forceScale != null) {
-                    p1 = [p1[0] * forceScale[0], p1[1] * forceScale[1], p1[2] * forceScale[2]];
-                }
         
                 center[0] += p1[0];
                 center[1] += p1[1];
@@ -1053,11 +1005,7 @@ var processPointArrayGeometry = function(pointArray) {
 
     var geometryBuffer = new Float64Array(totalPoints * 3);
 
-    /*var forceOrigin = globals.forceOrigin;
-    var tileX = globals.tileX;
-    var tileY = globals.tileY;*/
-    var forceScale = globals.forceScale;
-    var index = 0, p1, p2, pp, p;
+    var index = 0, p1, p2, p;
 
     for (var i = 0; i < pointsGroups.length; i++) {
         if (!Array.isArray(pointsGroups[i]) || !pointsGroups[i].length) {
@@ -1072,17 +1020,9 @@ var processPointArrayGeometry = function(pointArray) {
         //add lines
         for (var j = 0, lj = points.length; j < lj; j++) {
 
-            /*if (forceOrigin) {
-                pp = [p1[0] - tileX, p1[1] - tileY, p1[2]];
-            }*/
-    
-            if (forceScale != null) {
-                pp = [p1[0] * forceScale[0], p1[1] * forceScale[1], p1[2] * forceScale[2]];
-            }
-
-            geometryBuffer[index] = pp[0];
-            geometryBuffer[index+1] = pp[1];
-            geometryBuffer[index+2] = pp[2];
+            geometryBuffer[index] = p1[0];
+            geometryBuffer[index+1] = p1[1];
+            geometryBuffer[index+2] = p1[2];
             index += 3;
 
             if (j == (lj - 1)) {

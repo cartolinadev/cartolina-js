@@ -74,10 +74,6 @@ var processPolygonPass = function(polygon, lod, style, featureIndex, zIndex, eve
     var p1 = [0,0,0], p2 = [0,0,0], p3 = [0,0,0], p4 = [0,0,0];
     var offs, li, j, lj;
 
-    var tileX = globals.tileX;
-    var tileY = globals.tileY;
-    var forceOrigin = globals.forceOrigin;
-    var forceScale = globals.forceScale;    
 
     //debugger
     
@@ -87,14 +83,6 @@ var processPolygonPass = function(polygon, lod, style, featureIndex, zIndex, eve
         offs = 3 * surface[surfaceI++];
         p1 = [vertices[offs], vertices[offs+1], vertices[offs+2]];
 
-        if (forceOrigin) {
-            p1 = [p1[0] - tileX, p1[1] - tileY, p1[2]];
-        }
-
-        if (forceScale != null) {
-            p1 = [p1[0] * forceScale[0], p1[1] * forceScale[1], p1[2] * forceScale[2]];
-        }
- 
         if (polygonExtrude) {
             if (geocent) {
                 vec3Normalize([p1[0] + bboxMin[0], p1[1] + bboxMin[1], p1[2] + bboxMin[2]], n);
@@ -184,20 +172,6 @@ var processPolygonPass = function(polygon, lod, style, featureIndex, zIndex, eve
                 p4[1] = vertices[offset+1];
                 p4[2] = vertices[offset+2];
 
-                if (forceOrigin) {
-                    p1 = [p1[0] - tileX, p1[1] - tileY, p1[2]];
-                    p2 = [p2[0] - tileX, p2[1] - tileY, p2[2]];
-                    p3 = [p3[0] - tileX, p3[1] - tileY, p3[2]];
-                    p4 = [p4[0] - tileX, p4[1] - tileY, p4[2]];
-                }
-
-                if (forceScale != null) {
-                    p1 = [p1[0] * forceScale[0], p1[1] * forceScale[1], p1[2] * forceScale[2]];
-                    p2 = [p2[0] * forceScale[0], p2[1] * forceScale[1], p2[2] * forceScale[2]];
-                    p3 = [p3[0] * forceScale[0], p3[1] * forceScale[1], p3[2] * forceScale[2]];
-                    p4 = [p4[0] * forceScale[0], p4[1] * forceScale[1], p4[2] * forceScale[2]];
-                }
-
                 if (polygonExtrude) {
                     if (geocent) {
                         vec3Normalize([p1[0] + bboxMin[0], p1[1] + bboxMin[1], p1[2] + bboxMin[2]], n);
@@ -283,11 +257,6 @@ var processPolygonLines = function(polygon, vertices, lod, style, featureIndex, 
     var allPoints = [], allPoints2 = [];
     var p, p2, n = [0,0,0];
 
-    var tileX = globals.tileX;
-    var tileY = globals.tileY;
-    var forceOrigin = globals.forceOrigin;
-    var forceScale = globals.forceScale;    
-    var forceScale2 = [1.0/forceScale[0], 1.0/forceScale[1], 1.0/forceScale[2]];    
     var geocent = globals.geocent;
     var bboxMin = globals.bboxMin;
 
@@ -316,17 +285,11 @@ var processPolygonLines = function(polygon, vertices, lod, style, featureIndex, 
                     p = [vertices[offset], vertices[offset+1], vertices[offset+2]];
                     p2 = p.slice();
 
-                    if (forceOrigin) {
-                        p2 = [p2[0] - tileX, p2[1] - tileY, p2[2]];
-                    }
-
-                    if (forceScale != null) {
-                        p2 = [p2[0] * forceScale[0], p2[1] * forceScale[1], p2[2] * forceScale[2]];
-                    }
-
                     if (geocent) {
                         vec3Normalize([p2[0] + bboxMin[0], p2[1] + bboxMin[1], p2[2] + bboxMin[2]], n);
-                        p2 = [p[0] + (n[0] * polygonExtrude) * forceScale2[0], p[1] + (n[1] * polygonExtrude) * forceScale2[1], p[2] + (n[2] * polygonExtrude) * forceScale2[2]];
+                        p2 = [p[0] + n[0] * polygonExtrude,
+                            p[1] + n[1] * polygonExtrude,
+                            p[2] + n[2] * polygonExtrude];
                     } else {
                         p2[2] += polygonExtrude;
                     }

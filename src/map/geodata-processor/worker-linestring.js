@@ -136,12 +136,8 @@ var processLineStringPass = function(lineString, lod, style, featureIndex, zInde
 
     var center = [0,0,0];
     var lineLabelStack = [];
-    var forceOrigin = globals.forceOrigin;
     var bboxMin = globals.bboxMin;
     var geocent = globals.geocent;
-    var tileX = globals.tileX;
-    var tileY = globals.tileY;
-    var forceScale = globals.forceScale;
     var vstart = [1,0,0], vend = [-1,0,0];
 
     for (ii = 0; ii < lines.length; ii++) {
@@ -161,14 +157,6 @@ var processLineStringPass = function(lineString, lod, style, featureIndex, zInde
         p = points[0];
         p1 = [p[0], p[1], p[2]];
     
-        if (forceOrigin) {
-            p1 = [p1[0] - tileX, p1[1] - tileY, p1[2]];
-        }
-    
-        if (forceScale != null) {
-            p1 = [p1[0] * forceScale[0], p1[1] * forceScale[1], p1[2] * forceScale[2]];
-        }
-    
         var distance = 0.001;
         var distance2 = 0.001;
         /*var ln = null;*/
@@ -181,16 +169,6 @@ var processLineStringPass = function(lineString, lod, style, featureIndex, zInde
             p1 = points[i];
             p2 = points[i+1];
 
-            if (forceOrigin) {
-                p1 = [p1[0] - tileX, p1[1] - tileY, p1[2]];
-                p2 = [p2[0] - tileX, p2[1] - tileY, p2[2]];
-            }
-
-            if (forceScale != null) {
-                p1 = [p1[0] * forceScale[0], p1[1] * forceScale[1], p1[2] * forceScale[2]];
-                p2 = [p2[0] * forceScale[0], p2[1] * forceScale[1], p2[2] * forceScale[2]];
-            }
-    
             if (advancedHit) {
                 elementIndex = elemetBase + i;
 
@@ -486,14 +464,6 @@ var processLineStringPass = function(lineString, lod, style, featureIndex, zInde
     
         //add joins
         for (i = 0, li = points.length; i < li; i++) {
-    
-            if (forceOrigin) {
-                p1 = [p1[0] - tileX, p1[1] - tileY, p1[2]];
-            }
-    
-            if (forceScale != null) {
-                p1 = [p1[0] * forceScale[0], p1[1] * forceScale[1], p1[2] * forceScale[2]];
-            }
     
             center[0] += p1[0];
             center[1] += p1[1];
@@ -1188,11 +1158,7 @@ var processLineStringGeometry = function(lineString) {
 
     var geometryBuffer = new Float64Array(totalPoints * 3);
 
-    /*var forceOrigin = globals.forceOrigin;
-    var tileX = globals.tileX;
-    var tileY = globals.tileY;*/
-    var forceScale = globals.forceScale;
-    var index = 0, p1, p2, pp, p;
+    var index = 0, p1, p2, p;
 
     for (var i = 0; i < lines.length; i++) {
         if (!Array.isArray(lines[i]) || !lines[i].length) {
@@ -1207,17 +1173,9 @@ var processLineStringGeometry = function(lineString) {
         //add lines
         for (var j = 0, lj = points.length; j < lj; j++) {
 
-            /*if (forceOrigin) {
-                pp = [p1[0] - tileX, p1[1] - tileY, p1[2]];
-            }*/
-    
-            if (forceScale != null) {
-                pp = [p1[0] * forceScale[0], p1[1] * forceScale[1], p1[2] * forceScale[2]];
-            }
-
-            geometryBuffer[index] = pp[0];
-            geometryBuffer[index+1] = pp[1];
-            geometryBuffer[index+2] = pp[2];
+            geometryBuffer[index] = p1[0];
+            geometryBuffer[index+1] = p1[1];
+            geometryBuffer[index+2] = p1[2];
             index += 3;
 
             if (j == (lj - 1)) {

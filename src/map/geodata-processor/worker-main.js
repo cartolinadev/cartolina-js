@@ -12,6 +12,7 @@ import {postGroupMessageFast as postGroupMessageFast_,
         postPackedMessage as postPackedMessage_, postPackedMessages as postPackedMessages_} from './worker-message.js';
 import WorkerHeightcodingJobs from './worker-heightcoding';
 import * as mvt from './worker-mvt';
+import * as workerGeodata from './worker-geodata';
 
 import * as vts from '../../constants';
 
@@ -402,16 +403,7 @@ function processGroup(group, lod) {
     var bboxMax = bbox[1];
     globals.bboxMin = bboxMin;
     globals.bboxMax = bboxMax;
-
-    var bboxDelta = [bbox[1][0] - bbox[0][0],
-        bbox[1][1] - bbox[0][1],
-        bbox[1][2] - bbox[0][2]];
-    var bboxResolution = group['resolution'] || 4096;
-    
     globals.groupOrigin = [0,0,0];
-    globals.forceScale = [bboxDelta[0] / bboxResolution,
-        bboxDelta[1] / bboxResolution,
-        bboxDelta[2] / bboxResolution];
 
     postGroupMessageFast(vts.WORKERCOMMAND_GROUP_BEGIN, 0, {'id': group['id'], 'bbox': [bboxMin, bboxMax], 'origin': bboxMin}, [], "");
 
@@ -570,6 +562,10 @@ self.onmessage = function (e) {
                 + data['version'] + '.');
             data = {'groups': []};
         }
+
+        // the delivered form is read here once; everything after works
+        // on the decoded form
+        data = workerGeodata.decode(data);
 
         var request = message['heightcoding'];
 
