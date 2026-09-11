@@ -93,10 +93,16 @@ var MapFreeLayer = function(map, json, baseUrl) {
 
 
 MapFreeLayer.prototype.parseJson = function(json) {
+    // layer.json carries a version; freelayer.json carries none
+    if (json['version'] !== undefined && json['version'] !== 1)
+        throw new Error('Unsupported layer document version '
+            + json['version'] + '.');
+
     this.id = json['id'] || null;
     this.type = json['type'] || 'basic';
     this.metaUrl = this.processUrl(json['metaUrl'], '');
-    this.geodataUrl = this.processUrl(json['geodataUrl'] || json['geodata'], '');
+    this.geodataUrl = this.processUrl(
+        json['url'] || json['geodataUrl'] || json['geodata'], '');
     this.lodRange = json['lodRange'] || [0,0];
     this.tileRange = json['tileRange'] || [[0,0],[0,0]];
     this.geodata = (this.type == 'geodata' || this.type == 'geodata-tiles');

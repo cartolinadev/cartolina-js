@@ -23,6 +23,24 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
+<a id="backlog-67"></a>
+## 67. Planar polygon features are dropped at parse
+
+**Opened:** 2026-09-11
+**Status:** open
+**Related:** `src/map/geodata-processor/worker-heightcoding.ts`,
+[layer-protocol.md](layer-protocol.md)
+
+A planar (version 2) geodata group carries polygons as exterior and
+interior rings, the form the tileserver serves without triangulating.
+The polygon builder draws `vertices`/`surface`/`borders`, so
+`WorkerHeightcodingJobs.register` deletes the planar `polygons` array
+before retaining the group. Triangulate the rings at parse (earcut is
+already a dependency) into the builder's form and stop dropping them.
+Until then a vector layer that heightcodes on the client draws no
+polygons; the server-heightcoded path drops them too, because libgeo
+does not convert 2D polygons to surfaces.
+
 <a id="backlog-66"></a>
 ## 66. PERF: adapt the texel fit to eviction pressure
 
@@ -54,7 +72,8 @@ label-heavy pan.
 ## 64. Shift geodata de-quantization from the builders to the parse boundary
 
 **Opened:** 2026-09-05
-**Status:** open
+**Status:** open — scheduled for the MVT step of the vector-tiles work,
+see [layer-protocol.md](layer-protocol.md)
 **Related:** `src/map/geodata-processor/worker-main.js`,
 `src/map/geodata-processor/worker-heightcoding.ts`, the `worker-*`
 geometry builders

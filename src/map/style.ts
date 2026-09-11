@@ -22,6 +22,7 @@ import * as StyleValidation from './style-validation';
 
 
 import * as utils from '../utils/utils';
+import * as capabilities from './capabilities';
 
 
 
@@ -208,7 +209,7 @@ export class MapStyle {
                     legacyMap.url.baseUrl)
                 : new MapFreeLayer(legacyMap, MapStyle.slapResource(
                     legacyMap.url.processUrl(sourceSpec.url),
-                    'freelayer.json')));
+                    'layer.json' + capabilities.capsQuery(map.config))));
         }
 
         // illumination: a style that asks for it without naming its own
@@ -822,7 +823,9 @@ export class MapStyle {
 
         // Fetch the definition for a URL source; inline resolves now.
         const [definition, baseUrl] = await MapStyle.resolveSourceDefinition(
-            this.map_, sourceSpec, 'freelayer.json', 'Source');
+            this.map_, sourceSpec,
+            'layer.json' + capabilities.capsQuery(this.map_.config),
+            'Source');
 
         const freeLayer = new MapFreeLayer(legacyMap, definition, baseUrl);
 

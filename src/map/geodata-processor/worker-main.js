@@ -560,6 +560,13 @@ self.onmessage = function (e) {
             data = JSON.parse(data);
         }
 
+        // version 1 carries 3D groups, version 2 adds planar groups
+        if ((data['version'] || 1) > 2) {
+            console.warn('Unsupported geodata version '
+                + data['version'] + '.');
+            data = {'groups': []};
+        }
+
         var request = message['heightcoding'];
 
         if (request) {

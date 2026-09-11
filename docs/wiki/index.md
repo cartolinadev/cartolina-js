@@ -63,6 +63,9 @@ in [AGENTS.md](../../AGENTS.md).
 - [reference-frames.md](reference-frames.md) — reference frame concepts,
   the melown2015 and QSC families, client loading path, and tileserver
   production
+- [layer-protocol.md](layer-protocol.md) — the vector layer document
+  (`layer.json`), the `caps` capability negotiation with the tileserver,
+  and the geodata tile versions (server-heightcoded and planar)
 - [surface-metatile.md](surface-metatile.md) — surface metatile binary
   format (v1–v6, incl. the v6 watertight bitplane), metanode fields,
   version history, and how the client uses metatiles for LOD selection,

@@ -94,11 +94,16 @@ document.
 ## Data format
 
 Each tile served by a `geodata-tiles` free layer is a JSON object (or
-a compressed binary equivalent) whose top-level key is `groups`. A
-group holds a bounding box, a coordinate resolution, and three feature
-arrays: `points`, `lines`, and `polygons`. Each feature is an object
-with a geometry field (`points`, `lines`, or `vertices`/`surface`) and
-a `properties` map.
+a compressed binary equivalent) with a `version` and a `groups` array.
+A group holds a coordinate resolution and three feature arrays:
+`points`, `lines`, and `polygons`. Each feature is an object with a
+geometry field (`points`, `lines`, or `vertices`/`surface`) and a
+`properties` map. A version 1 group carries a bounding box in the
+physical SRS; a version 2 planar group carries none, its coordinates
+are in the tile's spatial division SRS, and the elevation store
+heightcodes it on the client. The layer document, the capability
+negotiation that selects the version, and both formats are in
+[layer-protocol.md](layer-protocol.md).
 
 The stylesheet that controls how features look is separate from the
 tile data. It is a JSON document listed under `layers` in the style

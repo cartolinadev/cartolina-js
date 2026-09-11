@@ -41,7 +41,6 @@ var MapGeodataView = function(map, geodata, extraInfo) {
     this.processorListener = this.onGeodataProcessorMessage.bind(this);
     this.heightcoding = null;
     this.heightcodingUpdate = null;
-    this.heightcodingMode = this.map.config.mapHeightcoding;
     this.settledEpoch = 0;
     this.isReady();
 };
@@ -280,10 +279,11 @@ MapGeodataView.prototype.isReady = function(
             doNotLoad, priority, doNotCheckGpu, false)) {
 
         var geodata = this.geodata.geodata;
-        var mode = this.heightcodingMode;
         var payload = geodata;
 
-        if (mode === 'store') {
+        // The payload decides whether the elevation store heightcodes it;
+        // one the worker reported as needing none renders as delivered.
+        if (!this.geodata.heightcodingUnavailable) {
 
             // Stale after the store dropped its terrain: re-parse below.
             if (this.ready && !this.heightcoding

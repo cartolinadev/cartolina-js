@@ -8,9 +8,12 @@ import proj4 from 'proj4';
 /**
  * The worker-side registry of retained heightcoding jobs, keyed by job id.
  *
- * `register` parses one payload, converts each coordinate to its store
- * position, returns those positions to the main thread, and keeps the
- * store positions with each group's feature topology and properties.
+ * `register` parses one payload, reads each coordinate's store position,
+ * returns those positions to the main thread, and keeps them with each
+ * group's feature topology and properties. The payload decides what is
+ * placed: a planar group (no bbox, tile-space coordinates) is placed as
+ * delivered, a builder group's `heightcoding` entries supply positions,
+ * and a plain 3D group keeps its delivered heights.
  * `apply` writes the heights the main thread sends back and rebuilds the
  * geometry from the store positions; `get` rebuilds it again for a new
  * view. The rebuilt geometry is published and dropped, so a job retains
@@ -39,30 +42,46 @@ class WorkerHeightcodingJobs {
 
         const spatial = request.coordinateSpace === 'spatial-division';
         const targetSrs = spatial ? request.node!.srs : request.navigationSrs;
-        const toTarget = proj4(request.physicalSrs, targetSrs);
         const toPhysical = proj4(targetSrs, request.physicalSrs);
+        const tile = spatial ? tileExtents(request.node!, renderState) : null;
         const positions: number[] = [];
-        const groups: RetainedGroup[] = [];
+        const spans: { group: GeodataGroup; base: number; count: number }[]
+            = [];
         const sampleOf: number[] = [];
         const heightOffsets: number[] = [];
 
-        // Only builder geodata reaches these: an authored height above
-        // terrain, and a coordinate the store does not place.
+        // An authored height above terrain, and a coordinate the store
+        // does not place.
         let authored = false;
         let delivered: Map<number, number[]> | null = null;
 
         let index = 0;
 
+        // The payload stays intact until a store position is found: a
+        // payload with none is rendered as delivered.
         for (const group of geodata.groups ?? []) {
+
+            const bbox = group.bbox;
+            const planar = bbox === undefined;
+
+            // A planar group is delivered in its tile's spatial division
+            // SRS, so only a tiled job can place it.
+            if (planar && !tile) continue;
+
+            // The builders draw triangulated polygons; planar polygons
+            // are rings and are left out.
+            if (planar) delete group.polygons;
 
             const base = index;
             const metadata = group.heightcoding;
-            const physical = readPhysicalCoordinates(group);
+            const coordinates = planar
+                ? readTileCoordinates(group, tile!)
+                : readPhysicalCoordinates(group, bbox);
             let coordinateIndex = 0;
 
             visitCoordinates(group, () => {
 
-                const original = physical[coordinateIndex];
+                const original = coordinates[coordinateIndex];
                 const supplied = metadata?.[coordinateIndex];
 
                 coordinateIndex++;
@@ -70,15 +89,13 @@ class WorkerHeightcodingJobs {
                 let source: number[] | null = null;
                 let heightOffset = 0;
 
-                // Tiled coordinates, and monolithic ones with no builder
-                // entries, heightcode from the group's own geometry.
-                if (spatial || !metadata)
-                    source = toTarget.forward(original);
+                // A planar coordinate is its own store position.
+                if (planar) source = original;
 
                 // A builder entry carries the coordinate's source
                 // position and its authored height above terrain; a null
                 // entry keeps the delivered height.
-                if (!spatial && supplied) {
+                if (!planar && supplied) {
 
                     source = supplied;
                     heightOffset = supplied[2];
@@ -104,11 +121,18 @@ class WorkerHeightcodingJobs {
                 index++;
             });
 
-            delete group.heightcoding;
-            groups.push(retainGroup(group, base, index - base));
+            spans.push({ group, base, count: index - base });
         }
 
         if (positions.length === 0) return null;
+
+        const groups: RetainedGroup[] = [];
+
+        for (const { group, base, count } of spans) {
+
+            delete group.heightcoding;
+            groups.push(retainGroup(group, base, count));
+        }
 
         const job: Job = {
             groups,
@@ -178,14 +202,18 @@ type Geodata = {
 };
 
 
+/** A delivered group; a planar (version 2) group has no bbox. */
 type GeodataGroup = {
-    bbox: [number[], number[]];
+    bbox?: [number[], number[]];
     resolution?: number;
     points?: { points?: number[][] }[];
     lines?: { lines?: number[][][] }[];
     polygons?: { vertices?: number[] }[];
     heightcoding?: ([number, number, number] | null)[];
 };
+
+
+type Extents = { ll: number[]; ur: number[] };
 
 
 /**
@@ -267,9 +295,58 @@ function retainGroup(
 }
 
 
-function readPhysicalCoordinates(group: GeodataGroup): number[][] {
+/**
+ * Extents of a tile in its spatial division node's SRS. Tile rows count
+ * down from the node's upper edge, the inverse of
+ * `MapRefFrame.getNodeTileAt`.
+ */
+function tileExtents(
+    node: NonNullable<WorkerHeightcodingJobs.Request['node']>,
+    tile: WorkerHeightcodingJobs.RenderState,
+): Extents {
 
-    const bbox = group.bbox;
+    const tiles = Math.pow(2, tile.lod - node.id[0]);
+    const { ll, ur } = node.extents;
+    const width = (ur[0] - ll[0]) / tiles;
+    const height = (ur[1] - ll[1]) / tiles;
+    const column = tile.ix - node.id[1] * tiles;
+    const row = tile.iy - node.id[2] * tiles;
+
+    return {
+        ll: [ll[0] + column * width, ur[1] - (row + 1) * height],
+        ur: [ll[0] + (column + 1) * width, ur[1] - row * height],
+    };
+}
+
+
+/** Planar coordinates de-quantized against the tile extents. */
+function readTileCoordinates(
+    group: GeodataGroup,
+    extents: Extents,
+): number[][] {
+
+    const resolution = group.resolution ?? 4096;
+    const scale = [
+        (extents.ur[0] - extents.ll[0]) / resolution,
+        (extents.ur[1] - extents.ll[1]) / resolution,
+    ];
+    const result: number[][] = [];
+
+    visitCoordinates(group, (target, offset) => result.push([
+        extents.ll[0] + target[offset] * scale[0],
+        extents.ll[1] + target[offset + 1] * scale[1],
+    ]));
+
+    return result;
+}
+
+
+/** Version 1 coordinates de-quantized against the group's bbox. */
+function readPhysicalCoordinates(
+    group: GeodataGroup,
+    bbox: [number[], number[]],
+): number[][] {
+
     const resolution = group.resolution ?? 4096;
     const scale = [
         (bbox[1][0] - bbox[0][0]) / resolution,

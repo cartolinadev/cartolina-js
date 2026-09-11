@@ -3,6 +3,29 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-11 — Vector layers: `layer.json`, client capabilities, planar tiles
+
+Goal: let a client that heightcodes geodata itself get tiles the
+tileserver never heightcoded, so the server skips its DEM warp per tile.
+The protocol is in [layer-protocol.md](layer-protocol.md); the server
+half is in the tileserver session log.
+
+The free-layer style sources fetch `layer.json` (version 1, `url`
+instead of `geodataUrl`, no `style`) with a `caps` query argument built
+by `src/map/capabilities.ts`: `heightcoding.client` when
+`mapHeightcoding` is `'store'`. `MapFreeLayer.parseJson` reads `url`,
+`geodataUrl` and `geodata`, and rejects a version other than 1. There is
+no fallback to `freelayer.json`; the tileserver deploys first.
+
+The payload now decides the processing. `MapGeodataView` opens a
+heightcoding job for every tile; `WorkerHeightcodingJobs.register`
+places planar (version 2) groups from the tile's extents in the node's
+SRS with no projection, takes builder float-height entries as before,
+and reports a plain 3D payload as unused, which renders as delivered.
+`mapHeightcoding` only selects what is advertised. Planar polygon
+features are dropped at parse (backlog 67); backlog 64 is scheduled for
+the MVT step.
+
 ## 2026-09-10 — Resolve npm audit findings (Dependabot alerts)
 
 `npm audit fix` bumped transitive pins for browserslist,

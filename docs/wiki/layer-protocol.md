@@ -1,0 +1,114 @@
+# Layer protocol: `layer.json`, client capabilities, geodata versions
+
+How a cartolina-js client and the tileserver agree on a vector free
+layer: the layer document, the capabilities the client advertises, the
+tile URL the server answers with, and the tile payload versions.
+
+## The layer document
+
+A `cartolina-freelayer` style source whose URL ends with `/` fetches
+`layer.json` from that directory. The document is versioned; the client
+accepts version 1:
+
+```json
+{
+  "version": 1,
+  "type": "geodata-tiles",
+  "credits": { "openfreemap": { "notice": "..." } },
+  "lodRange": [1, 15],
+  "tileRange": [[0, 0], [0, 0]],
+  "displaySize": 512,
+  "metaUrl": "{lod}-{x}-{y}.meta?gr=1-6&r=8",
+  "url": "{lod}-{x}-{y}.geo?gr=1&r=8&nohtc"
+}
+```
+
+`url` is the tile URL template, expanded by `MapUrl.makeUrl` exactly
+like a raster source's `url`. Everything after `?` is opaque to the
+client.
+
+The tileserver keeps serving `freelayer.json`, the older form of the
+same document: `geodataUrl` instead of `url`, no `version`, and the
+served stylesheet under `style`. `MapFreeLayer.parseJson` reads both.
+The style engine compiles the Cartolina style into the free layer's
+stylesheet, so `layer.json` carries no `style`; only the legacy
+mapConfig path (`src/compat/mapconfig-to-style.ts`) reads it, and that
+path stays on `freelayer.json`. A style source URL that names a file
+directly is fetched as it is.
+
+## Client capabilities
+
+The client advertises what it can do with a `caps` query argument on the
+layer document request:
+
+```text
+layer.json?caps=heightcoding.client
+```
+
+`capsQuery` in `src/map/capabilities.ts` builds the argument from the
+viewer configuration. The names are sorted, so equal capability sets
+give equal URLs: the string is part of the CDN cache key. The server
+treats the set as unordered and ignores names it does not know.
+
+| capability | advertised when | server answer |
+|---|---|---|
+| `heightcoding.client` | `mapHeightcoding: 'store'` | `url` carries `nohtc`: planar tiles, no server heightcoding |
+| `format.mvt` | MVT step, not yet implemented | `url` carries `fmt=mvt`; requires `heightcoding.client`, otherwise HTTP 400 |
+
+The negotiation is one round: the client asks once, the server answers
+with URLs, and the client uses them without interpreting the qualifiers.
+The argument is not specific to vector layers; the terrain
+(`mapConfig.json`) and raster (`boundlayer.json`) documents can adopt it.
+
+`mapHeightcoding` only controls what is advertised. What the client does
+with a tile follows from the payload, see below.
+
+## Geodata tile versions
+
+A tile is a JSON object with `version` and `groups`. A group is one
+source layer: `id` is the layer name (`place`, `mountain_peak`, ...),
+`resolution` (default 4096) the quantization grid, and `points`,
+`lines`, `polygons` its features. Each feature has `id`, `properties`
+(string values; `id_` is the upstream feature id) and its geometry.
+
+**Version 1**, server-heightcoded: every group carries `bbox`, a 3D box
+in the physical SRS, and integer coordinates in `[0, resolution]`
+against it. Polygons are triangulated: `vertices`, `surface`, `borders`.
+
+**Version 2** adds the planar group: no `bbox`, two integer coordinates
+per vertex against the tile's extents in the tile's spatial division
+SRS (`[0, 0]` is the lower-left corner, y up), and polygons as rings:
+
+```json
+{"id": "...", "properties": {...},
+ "polygons": [{"exterior": [[x, y], ...], "interiors": [[[x, y], ...]]}]}
+```
+
+The tileserver serves version 2 on the `nohtc` URL. A version 2 tile may
+also contain version 1 groups.
+
+`WorkerHeightcodingJobs.register` decides per group: a planar group's
+coordinates are elevation store positions in the tile's node; a version
+1 group with builder `heightcoding` entries (float heights, RFC 13)
+takes its positions from those entries; any other version 1 group
+renders as delivered. Planar polygon features are dropped at parse until
+the client triangulates them ([backlog 67](backlog.md#backlog-67)). So a
+client that advertised nothing and receives a planar tile still renders
+it through the store, and a client in store mode that receives a version
+1 tile renders it server-heightcoded.
+
+## MVT (step 2, planned)
+
+The planar payload in Mapbox Vector Tile encoding: one MVT layer per
+group (`name` = group id, `extent` = resolution), y down (the client
+flips), feature `id` = the upstream id, string properties including
+`id_`, polygons as rings with MVT winding. Content type
+`application/vnd.mapbox-vector-tile`. The client tells the two apart by
+the first byte: `{` is JSON, so a server that declines the capability
+is still handled.
+
+## Rollout
+
+The tileserver deploys first: it serves `freelayer.json` unchanged and
+`layer.json` in addition. A new client against an old tileserver gets a
+404 for `layer.json` and drops the free layer with a console warning.
