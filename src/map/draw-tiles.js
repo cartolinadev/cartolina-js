@@ -12,7 +12,6 @@ var MapDrawTiles = function(map, draw) {
     this.stats = map.stats;
     this.draw = draw;
     this.core = map.core;
-    this.camera = map.camera;
 
     this.renderer = map.renderer;
 
@@ -62,7 +61,7 @@ MapDrawTiles.prototype.drawSurfaceTile = function(
                         [(node.bbox2[12] + node.bbox2[15] + node.bbox2[18] + node.bbox2[21])*0.25 - cameraPos[0],
                          (node.bbox2[13] + node.bbox2[16] + node.bbox2[19] + node.bbox2[22])*0.25 - cameraPos[1],
                          (node.bbox2[14] + node.bbox2[17] + node.bbox2[20] + node.bbox2[23])*0.25 - cameraPos[2]],
-                         this.camera.getMvpMatrix());
+                         this.renderer.camera.getMvpMatrix());
 
                     if (!(pp[0] < 0 || pp[1] < 0 || pp[0] > this.renderer.curSize[0] || pp[1] > this.renderer.curSize[1])) {
                         this.stats.drawnGeodataTilesPerLayer++;
@@ -202,7 +201,7 @@ MapDrawTiles.prototype.drawTileInfo = function(tile, node, cameraPos, mesh) {
         [(node.bbox2[12] + node.bbox2[15] + node.bbox2[18] + node.bbox2[21])*0.25 + node.diskNormal[0] * d*0.1 - cameraPos[0],
             (node.bbox2[13] + node.bbox2[16] + node.bbox2[19] + node.bbox2[22])*0.25 + node.diskNormal[1] * d*0.1 - cameraPos[1],
             (node.bbox2[14] + node.bbox2[17] + node.bbox2[20] + node.bbox2[23])*0.25 + node.diskNormal[2] * d*0.1 - cameraPos[2]],
-         this.camera.getMvpMatrix());
+         this.renderer.camera.getMvpMatrix());
 
     /*
         var pos =  this.core.renderer.project2(

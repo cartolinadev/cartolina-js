@@ -114,8 +114,8 @@ window.addEventListener('mouseup', () => { drag = null; });
 
 window.addEventListener('mousemove', e => {
     if (!drag) return;
-    const pos = viewer.getPosition();
-    if (!pos) return;
+    const camera = viewer.getCamera();
+    if (!camera) return;
 
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
@@ -125,48 +125,45 @@ window.addEventListener('mousemove', e => {
     if (drag.button === 0) {
         // Pan: screen delta → geographic delta.
         const h = el.clientHeight || 1;
-        const factor = pos.getViewExtent() / h * 2;
-        const yaw = pos.getOrientation()[0] * Math.PI / 180;
+        const factor = camera.viewExtent / h * 1.0;
+        const yaw = camera.yaw * Math.PI / 180;
         const sinA = Math.sin(yaw);
         const cosA = Math.cos(yaw);
-        const lat  = pos.pos[2];
+        const [lon, lat] = camera.center;
 
         // Longitude degrees per metre shrinks toward the poles.
         const lonScale = Math.cos(lat * Math.PI / 180) || 0.001;
         const mPerDeg  = 111320;
 
-        pos.pos[1] -=
-            (dx * cosA - dy * sinA) * factor / lonScale / mPerDeg;
-        pos.pos[2] +=
-            (dx * sinA + dy * cosA) * factor / mPerDeg;
-
-        viewer.setPosition(pos);
+        viewer.jumpTo({ center: [
+            lon - (dx * cosA - dy * sinA) * factor / lonScale / mPerDeg,
+            lat + (dx * sinA + dy * cosA) * factor / mPerDeg,
+        ] });
 
     } else if (drag.button === 2) {
         // Orbit: change yaw and pitch.
-        const o = pos.getOrientation();
-        o[0] += dx * 0.3;
-        o[1] -= dy * 0.3;
-        o[1] = Math.max(-90, Math.min(0, o[1]));
-        pos.setOrientation(o);
-        viewer.setPosition(pos);
+        viewer.jumpTo({
+            yaw: camera.yaw + dx * 0.3,
+            pitch: Math.max(-90, Math.min(0, camera.pitch - dy * 0.3)),
+        });
     }
 });
 
 el.addEventListener('wheel', e => {
     e.preventDefault();
-    const pos = viewer.getPosition();
-    if (!pos) return;
+    const camera = viewer.getCamera();
+    if (!camera) return;
     const factor = e.deltaY > 0 ? 1.15 : 1 / 1.15;
-    pos.pos[8] = Math.max(500, Math.min(2e7, pos.pos[8] * factor));
-    viewer.setPosition(pos);
+    viewer.jumpTo({
+        viewExtent: Math.max(500, Math.min(2e7, camera.viewExtent * factor)),
+    });
 }, { passive: false });
 
 // ---- Hit-testing ------------------------------------------------------------
 // Read geographic coordinates at the clicked canvas pixel.
 
 el.addEventListener('click', e => {
-    const hit = viewer.getHitCoords(e.clientX, e.clientY, 'fix');
+    const hit = viewer.getHitCoords(e.clientX, e.clientY, 'datum');
     if (!hit) return;
     const [lon, lat, h] = hit;
     coordsEl.textContent =

@@ -43,9 +43,9 @@ UIControlCompass.prototype.update = function() {
         return;
     }
 
-    var pos = map.getPosition();
-    var orientation = pos.getOrientation();
-    var value = 'rotateX('+(Math.round(orientation[1]+90)*0.7)+'deg) ' + 'rotateZ('+Math.round(-orientation[0]-45)+'deg)';
+    var camera = map.outerMap.camera;
+    var value = 'rotateX('+(Math.round(camera.pitch+90)*0.7)+'deg) '
+        + 'rotateZ('+Math.round(-camera.yaw-45)+'deg)';
 
     if (value != this.lastStyle) {
         this.lastStyle = value;
@@ -90,13 +90,7 @@ UIControlCompass.prototype.onDoubleClick = function(event) {
         this.browser.autopilot.setAutopan(0,0);
     }
 
-    var pos = map.getPosition();
-    var orientation = pos.getOrientation();
-    orientation[0] = 0;
-    orientation[1] = -90;
-    pos.setOrientation(orientation);
-
-    map.setPosition(pos);
+    map.outerMap.camera.set({ yaw: 0, pitch: -90 });
 
     if (this.browser.config.navigationMode == 'azimuthal2')  {
         this.browser.config.navigationMode = 'azimuthal';

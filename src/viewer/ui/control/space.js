@@ -2,8 +2,7 @@
 import Dom_ from '../../utility/dom';
 var dom = Dom_;
 
-import {constrainMapPosition as constrainMapPosition_} from '../../control-mode/map-observer';
-var constrainMapPosition = constrainMapPosition_;
+import {constrainCamera} from '../../control-mode/map-observer';
 
 
 var UIControlSpace = function(ui, visible, visibleLock) {
@@ -62,24 +61,14 @@ UIControlSpace.prototype.onSwitch = function() {
         this.browser.autopilot.setAutopan(0,0);
     }
 
-    var pos = map.getPosition();
-    var orientation = pos.getOrientation();
-
     if (this.space3D) {
-        orientation[0] = 45;
-        orientation[1] = -60;
-        //pos = map.setPositionFov(pos, 90);
-        pos.setOrientation(orientation);
+        map.outerMap.camera.set({ yaw: 45, pitch: -60 });
     } else {
-        orientation[0] = 0;
-        orientation[1] = -90;
-        //pos = map.setPositionFov(pos, 5);
-        pos.setOrientation(orientation);
+        map.outerMap.camera.set({ yaw: 0, pitch: -90 });
     }
 
-    pos = constrainMapPosition(this.browser, pos);
-    map.setPosition(pos);
-    
+    constrainCamera(this.browser);
+
     this.update();
 };
 
@@ -90,10 +79,7 @@ UIControlSpace.prototype.update = function() {
         return;
     }
 
-    var pos = map.getPosition();
-    var orientation = pos.getOrientation();
-
-    var space3D = (Math.abs(orientation[1]+90) > 0.1);
+    var space3D = (Math.abs(map.outerMap.camera.pitch+90) > 0.1);
 
     if (space3D != this.display3D) {
         if (space3D) {

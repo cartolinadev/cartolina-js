@@ -1,20 +1,20 @@
 /**
  * Freeze diagnostic state and controls.
  *
- * Freezing snapshots the camera state used by tile culling and texel-size
- * selection. Navigation then moves the rendered view while tile descent
- * continues to evaluate the frozen viewpoint. The keyboard sub-mode only
- * controls this state; leaving that sub-mode does not unfreeze the map.
+ * Freezing clones the camera and installs the clone as the map's
+ * selection camera. Navigation then moves the rendered view while tile
+ * descent continues to evaluate the frozen viewpoint. The keyboard
+ * sub-mode only controls this state; leaving that sub-mode does not
+ * unfreeze the map.
  */
 
-import type Renderer from '../renderer/renderer';
-import type MapPosition from '../map/position';
-import type FreezeCameraState from '../map/freeze-camera-state';
-import type LegacyMap from '../map/legacy-map';
+import type Map from '../map/map';
+import type MapCamera from '../map/camera';
 
 
 /**
- * Owns freeze-state DOM, draw-state wiring, and frustum capture.
+ * Owns freeze-state DOM, draw-state wiring, and frustum capture. Every
+ * operation takes the typed map; one without a loaded map is ignored.
  */
 export class FreezeMode {
 
@@ -24,58 +24,45 @@ export class FreezeMode {
     frustumBase: number[][] | null = null;
 
     private controlsActive_ = false;
-    private navPosition_: MapPosition | null = null;
+    private navDefinition_: MapCamera.Definition | null = null;
     private controlsEl_: HTMLElement | null = null;
     private freezeBtn_: HTMLButtonElement | null = null;
     private frustumBtn_: HTMLButtonElement | null = null;
     private resetBtn_: HTMLButtonElement | null = null;
 
-    /**
-     * Snapshot the current selection camera at the live navigation position.
-     *
-     * @param map the loaded `LegacyMap` instance
-     */
-    freeze(map: LegacyMap): void {
+    /** Freeze terrain selection at the live camera. */
+    freeze(map: Map): void {
 
-        map.camera.update();
-        this.navPosition_ = map.position.clone();
-        map.outerMap.freeze!.activateFromCurrentCamera();
+        if (!map.legacyMap) return;
+
+        const camera = map.camera;
+
+        this.navDefinition_ = camera.definition;
+        map.freezeSelection(camera.clone());
 
         this.active = true;
         this.ensureControls(map);
         this.updateControls();
-        map.markDirty();
     }
 
-    /**
-     * Disable frozen selection and remove its persistent controls.
-     *
-     * @param map the loaded `LegacyMap` instance
-     */
-    unfreeze(map: LegacyMap | null): void {
+    /** Disable frozen selection and remove its persistent controls. */
+    unfreeze(map: Map): void {
 
-        if (map) {
-            map.outerMap.freeze?.deactivate();
-            map.markDirty();
-        }
+        map.unfreezeSelection();
 
         this.active = false;
         this.drawFrustum = false;
         this.frustumApex = null;
         this.frustumBase = null;
-        this.navPosition_ = null;
+        this.navDefinition_ = null;
         this.updateControls();
         this.removeControlsIfIdle();
     }
 
-    /**
-     * Toggle frozen selection at the current live navigation position.
-     *
-     * @param map the loaded `LegacyMap` instance
-     */
-    toggleFrozen(map: LegacyMap | null): void {
+    /** Toggle frozen selection at the current live camera. */
+    toggleFrozen(map: Map): void {
 
-        if (!map) return;
+        if (!map.legacyMap) return;
 
         if (this.active) {
 
@@ -87,33 +74,23 @@ export class FreezeMode {
         }
     }
 
-    /**
-     * Restore the live navigation camera to the frozen position.
-     *
-     * @param map the loaded `LegacyMap` instance
-     */
-    resetView(map: LegacyMap | null): void {
+    /** Restore the live camera to the frozen definition. */
+    resetView(map: Map): void {
 
-        if (!map || !this.navPosition_) return;
+        if (!map.legacyMap || !this.navDefinition_) return;
 
-        map.setPosition(this.navPosition_.clone());
-        map.markDirty();
+        map.camera.set(this.navDefinition_);
     }
 
-    /**
-     * Toggle the frozen-camera frustum pyramid.
-     *
-     * @param map the loaded `LegacyMap` instance
-     * @param renderer renderer used to sample the current viewport size
-     */
-    toggleFrustum(map: LegacyMap | null, renderer: Renderer): void {
+    /** Toggle the frozen-camera frustum pyramid. */
+    toggleFrustum(map: Map): void {
 
-        if (!this.active || !map) return;
+        if (!this.active || !map.legacyMap) return;
 
         this.drawFrustum = !this.drawFrustum;
         if (this.drawFrustum) {
 
-            this.captureFrustum(map, renderer);
+            this.captureFrustum(map);
         } else {
 
             this.frustumApex = null;
@@ -121,19 +98,15 @@ export class FreezeMode {
         }
 
         this.updateControls();
-        map.markDirty();
+        map.legacyMap.markDirty();
     }
 
-    /**
-     * Show or hide the freeze command strip.
-     *
-     * @param map the loaded `LegacyMap` instance
-     */
-    setControlsActive(map: LegacyMap | null, active: boolean): void {
+    /** Show or hide the freeze command strip. */
+    setControlsActive(map: Map, active: boolean): void {
 
         this.controlsActive_ = active;
 
-        if (active && map) {
+        if (active && map.legacyMap) {
 
             this.ensureControls(map);
             this.updateControls();
@@ -146,28 +119,26 @@ export class FreezeMode {
 
     /**
      * Compute the frozen-camera pyramid from the hitmap's farthest depth.
-     *
-     * @param map the loaded `LegacyMap` instance
-     * @param renderer renderer used to sample the current viewport size
      */
-    captureFrustum(map: LegacyMap, renderer: Renderer): void {
+    captureFrustum(map: Map): void {
 
-        const selectionState =
-            map?.outerMap.freeze?.selectionCameraState ?? null;
-        if (!map || !selectionState) return;
+        if (!this.active) return;
 
+        const renderer = map.renderer;
+        const selection = map.selectionCamera;
         const [w, h] = renderer.getCanvasSize();
-        const maxDepth = map.outerMap.withSelectionCamera(() => {
 
-            map.markDirty();
-            map.getScreenDepth(w * 0.5, h * 0.5, 0, false, 'layout');
-            return renderer.getMaxFiniteDepth();
+        // the frozen camera's own depth, read straight off the draw
+        const maxDepth = map.withSelectionCamera(() => {
+
+            map.updateDepthHitmap();
+            return renderer.getMaxFiniteDepth(3, true);
         });
         const depth = maxDepth !== null
             ? maxDepth * 1.1
             : this.referenceFrameExtent(map);
 
-        const apex = this.cameraPosition(selectionState);
+        const apex = selection.geometry.eye.slice();
         const corners: [number, number][] = [
             [0, 0],
             [w, 0],
@@ -175,7 +146,7 @@ export class FreezeMode {
             [0, h],
         ];
 
-        const base = map.outerMap.withSelectionCamera(() =>
+        const base = map.withSelectionCamera(() =>
             corners.map(([x, y]) => {
 
                 const ray = renderer.getScreenRay(x, y, 'layout');
@@ -190,9 +161,9 @@ export class FreezeMode {
         this.frustumBase = base;
     }
 
-    private referenceFrameExtent(map: LegacyMap): number {
+    private referenceFrameExtent(map: Map): number {
 
-        const ext = map.referenceFrame?.division?.extents;
+        const ext = map.legacyMap?.referenceFrame?.division?.extents;
         if (!ext) return 0;
 
         const dx = ext.ur[0] - ext.ll[0];
@@ -202,14 +173,7 @@ export class FreezeMode {
         return Math.max(dx, dy, dz);
     }
 
-    private cameraPosition(
-        state: FreezeCameraState.CapturedCameraState,
-    ): number[] {
-
-        return state.map.position.slice();
-    }
-
-    private ensureControls(map: LegacyMap): void {
+    private ensureControls(map: Map): void {
 
         if (this.controlsEl_) return;
 
@@ -232,7 +196,7 @@ export class FreezeMode {
 
         this.frustumBtn_ = this.createButton('Show frustum', () => {
 
-            this.toggleFrustum(map, map.renderer);
+            this.toggleFrustum(map);
         });
         controls.appendChild(this.frustumBtn_);
 

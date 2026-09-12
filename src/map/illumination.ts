@@ -2,15 +2,18 @@
 /*
  * illumination.ts - illumination vector math
  *
- * This module is used for view-dependent alpha calculation in views. Functions
- * are provided to compute lNED and NED illumination vectors from azimuth
- * and elevation, and to transform vectors from lNED and NED.
+ * This module was originally written for view-dependent alpha calculation in
+ * views and is now used also for derivation of camera geometry from its
+ * definition.
+ *
+ * Functions are provided to compute lNED and NED illumination vectors from
+ * azimuth and elevation, and to transform vectors between lNED, NED and ECEF.
  */
 
 import {mat4} from '../utils/matrix';
 import * as math from '../utils/math';
 
-import MapPosition from './position';
+import type MapCamera from './camera';
 
 /**
  * We use the lNED and NED coordinate systems in the map context as follows.
@@ -85,16 +88,19 @@ export function illuminationVector(azimuth: number = 315,
 /*
  * lNED to NED conversion.
  * @param arg vector in lNED coordinates
- * @param pos current map position (only the Euler angles matter for this op)
+ * @param orientation the camera's Euler angles
  * @returns corresponding vector in NED coordinates
  */
 
-export function lned2ned(arg: math.vec3, pos: MapPosition) : math.vec3 {
+export function lned2ned(
+    arg: math.vec3, orientation: MapCamera.Orientation,
+) : math.vec3 {
 
     const rad = math.radians;
     const R = math.rotationMatrix;
 
-    let yaw = rad(pos.pos[5]), pitch = rad(pos.pos[6]), roll = rad(pos.pos[7]);
+    let yaw = rad(orientation.yaw), pitch = rad(orientation.pitch),
+        roll = rad(orientation.roll);
 
     let retval_: math.vec3 = [...arg];
 
@@ -109,21 +115,23 @@ export function lned2ned(arg: math.vec3, pos: MapPosition) : math.vec3 {
 }
 
 /**
- * Convert a local NED vector into observer-relative lNED coordinates.
+ * Convert a NED vector into lNED coordinates.
  *
- * This is the inverse of {@link lned2ned}; the position contributes only
- * its Euler angles.
+ * This is the inverse of {@link lned2ned}.
  *
  * @param arg vector in NED coordinates
- * @param pos current map position
+ * @param orientation the camera's Euler angles
  * @returns corresponding vector in lNED coordinates
  */
-export function ned2lned(arg: math.vec3, pos: MapPosition) : math.vec3 {
+export function ned2lned(
+    arg: math.vec3, orientation: MapCamera.Orientation,
+) : math.vec3 {
 
     const rad = math.radians;
     const R = math.rotationMatrix;
 
-    let yaw = rad(pos.pos[5]), pitch = rad(pos.pos[6]), roll = rad(pos.pos[7]);
+    let yaw = rad(orientation.yaw), pitch = rad(orientation.pitch),
+        roll = rad(orientation.roll);
 
     let retval_: math.vec3 = [...arg];
 
@@ -138,16 +146,44 @@ export function ned2lned(arg: math.vec3, pos: MapPosition) : math.vec3 {
 }
 
 /**
- * Convert a local NED vector into OpenGL camera space for the current
- * observer orientation.
+ * Convert a NED vector into OpenGL camera space for the given
+ * orientation.
  *
  * @param arg vector in NED coordinates
- * @param pos current map position
+ * @param orientation the camera's Euler angles
  * @returns corresponding vector in camera coordinates
  */
-export function ned2vc(arg: math.vec3, pos: MapPosition) : math.vec3 {
+export function ned2vc(
+    arg: math.vec3, orientation: MapCamera.Orientation,
+) : math.vec3 {
 
-    let lned = ned2lned(arg, pos);
+    let lned = ned2lned(arg, orientation);
 
     return [lned[1], -lned[2], -lned[0]];
+}
+
+/**
+ * Convert a NED vector at a position into ECEF coordinates.
+ *
+ * @param arg vector in NED coordinates
+ * @param longitude in degrees
+ * @param latitude geodetic, in degrees
+ * @returns corresponding vector in ECEF coordinates
+ */
+export function ned2ecef(
+    arg: math.vec3, longitude: number, latitude: number,
+): math.vec3 {
+
+    const lon = math.radians(longitude);
+    const lat = math.radians(latitude);
+    const sinLon = Math.sin(lon), cosLon = Math.cos(lon);
+    const sinLat = Math.sin(lat), cosLat = Math.cos(lat);
+    const [north, east, down] = arg;
+
+    // the north, east and down unit vectors in ECEF, scaled and summed
+    return [
+        -north * sinLat * cosLon - east * sinLon - down * cosLat * cosLon,
+        -north * sinLat * sinLon + east * cosLon - down * cosLat * sinLon,
+        north * cosLat - down * sinLat,
+    ];
 }

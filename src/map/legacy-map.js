@@ -4,12 +4,10 @@ import MapSurfaceTree from './surface-tree';
 import MapResourceTree from './resource-tree';
 import MapSrs from './srs';
 import MapCache from './cache';
-import MapCamera from './camera';
 import MapConvert from './convert';
 import MapMeasure from './measure';
 import MapDraw from './draw';
 import MapLoader from './loader/loader';
-import MapPosition from './position';
 import MapStats from './stats';
 import MapUrl from './url';
 import * as Illumination from './illumination';
@@ -64,9 +62,6 @@ var Map = function(core, path, config, bus) {
 
     this.url = new MapUrl(this, path);
 
-    this.position = new MapPosition(['obj', 0, 0, 'fix', 0,  0, 0, 0,  0, 0]);
-    this.lastPosition = this.position.clone();
-
     this.srses = {};
     this.bodies = {};
     this.atmosphere = null;
@@ -101,7 +96,6 @@ var Map = function(core, path, config, bus) {
     this.loader = new MapLoader(this, this.config.mapDownloadThreads);
 
     this.renderer = this.core.renderer;
-    this.camera = new MapCamera(this);
 
     this.stats = new MapStats(this);
     this.resourcesTree = new MapResourceTree(this);
@@ -516,12 +510,6 @@ Map.prototype.getMapIds = function(map) {
 };
 
 
-Map.prototype.setPosition = function(pos) {
-    this.position = new MapPosition(pos);
-    this.markDirty();
-};
-
-
 Map.prototype.isReferenceFrameReady = function() {
     return this.referenceFrame.model.physicalSrs.isReady() &&
            this.referenceFrame.model.publicSrs.isReady() &&
@@ -544,11 +532,6 @@ Map.prototype.getNavigationSrs = function() {
 };
 
 
-Map.prototype.getPosition = function() {
-    return this.position.clone();
-};
-
-
 Map.prototype.getCurrentCredits = function() {
 
     return this.getVisibleCredits();
@@ -562,21 +545,6 @@ Map.prototype.getCreditInfo = function(creditId) {
 };
 
 
-Map.prototype.convertPositionViewMode = function(position, mode) {
-
-    return this.convert.convertPositionViewMode(
-        new MapPosition(position), mode);
-};
-
-
-Map.prototype.convertPositionHeightMode = function(
-    position, mode, noPrecisionCheck) {
-
-    return this.convert.convertPositionHeightMode(
-        new MapPosition(position), mode, noPrecisionCheck);
-};
-
-
 Map.prototype.convertCoords = function(sourceSrs, destinationSrs, coords) {
 
     var srs = this.getSrs(sourceSrs);
@@ -587,64 +555,59 @@ Map.prototype.convertCoords = function(sourceSrs, destinationSrs, coords) {
 };
 
 
-Map.prototype.convertCoordsFromNavToPublic = function(pos, mode, lod) {
+Map.prototype.convertCoordsFromNavToPublic = function(
+    pos, altitudeRef, lod) {
 
-    var p = ['obj', pos[0], pos[1], mode, pos[2], 0, 0, 0, 10, 45];
-    return this.convert.getPositionPublicCoords(new MapPosition(p), lod);
+    return this.convert.getPublicCoords(pos, altitudeRef, lod);
 };
 
 
-Map.prototype.convertCoordsFromPublicToNav = function(pos, mode, lod) {
+Map.prototype.convertCoordsFromPublicToNav = function(
+    pos, altitudeRef, lod) {
 
-    var p = ['obj', pos[0], pos[1], mode, pos[2], 0, 0, 0, 10, 45];
-    return this.convert.getPositionNavCoordsFromPublic(
-        new MapPosition(p), lod);
+    return this.convert.getNavCoordsFromPublic(pos, altitudeRef, lod);
 };
 
 
 Map.prototype.convertCoordsFromNavToPhys = function(
-    pos, mode, lod, includeSE) {
+    pos, altitudeRef, lod, includeSE) {
 
-    var p = ['obj', pos[0], pos[1], mode, pos[2], 0, 0, 0, 10, 45];
-    return this.convert.getPositionPhysCoords(
-        new MapPosition(p), lod, includeSE);
+    return this.convert.getPhysCoords(pos, altitudeRef, lod, includeSE);
 };
 
 
 Map.prototype.convertCoordsFromPhysToNav = function(
-    pos, mode, lod, containsSE) {
+    pos, altitudeRef, lod, containsSE) {
 
     return this.convert.convertCoordsFromPhysToNav(
-        pos, mode, lod, containsSE);
+        pos, altitudeRef, lod, containsSE);
 };
 
 
-Map.prototype.convertCoordsFromNavToCanvas = function(pos, mode, lod) {
+Map.prototype.convertCoordsFromNavToCanvas = function(
+    pos, altitudeRef, lod) {
 
-    var p = ['obj', pos[0], pos[1], mode, pos[2], 0, 0, 0, 10, 45];
-    return this.convert.getPositionCanvasCoords(new MapPosition(p), lod);
+    return this.convert.getCanvasCoords(pos, altitudeRef, lod);
 };
 
 
 Map.prototype.convertCoordsFromPhysToCanvas = function(pos, containsSE) {
 
-    var p = ['obj', pos[0], pos[1], 'fix', pos[2], 0, 0, 0, 10, 45];
-    return this.convert.getPositionCanvasCoords(
-        new MapPosition(p), null, true, containsSE);
+    return this.convert.getCanvasCoords(
+        pos, 'datum', null, true, containsSE);
 };
 
 
-Map.prototype.convertCoordsFromNavToCameraSpace = function(pos, mode, lod) {
+Map.prototype.convertCoordsFromNavToCameraSpace = function(
+    pos, altitudeRef, lod) {
 
-    var p = ['obj', pos[0], pos[1], mode, pos[2], 0, 0, 0, 10, 45];
-    return this.convert.getPositionCameraSpaceCoords(
-        new MapPosition(p), lod);
+    return this.convert.getCameraSpaceCoords(pos, altitudeRef, lod);
 };
 
 
 Map.prototype.convertCoordsFromPhysToCameraSpace = function(pos) {
 
-    var p = this.camera.position;
+    var p = this.outerMap.camera.geometry.eye;
     return [pos[0] - p[0], pos[1] - p[1], pos[2] - p[2]];
 };
 
@@ -652,28 +615,6 @@ Map.prototype.convertCoordsFromPhysToCameraSpace = function(pos) {
 Map.prototype.transformPhysCoordsBySE = function(pos) {
 
     return this.convert.transformPhysCoordsBySE(pos);
-};
-
-
-Map.prototype.getPositionCanvasCoords = function(position, lod) {
-
-    return this.convert.getPositionCanvasCoords(
-        new MapPosition(position), lod);
-};
-
-
-Map.prototype.getPositionCameraCoords = function(position, mode) {
-
-    return this.convert.getPositionCameraCoords(
-        new MapPosition(position), mode);
-};
-
-
-Map.prototype.movePositionCoordsTo = function(
-    position, azimuth, distance, skipOrientation) {
-
-    return this.convert.movePositionCoordsTo(
-        new MapPosition(position), azimuth, distance, skipOrientation);
 };
 
 
@@ -707,59 +648,10 @@ Map.prototype.getAzimuthCorrection = function(coords, coords2) {
 };
 
 
-Map.prototype.getNED = function(coords, onlyMatrix) {
+Map.prototype.generateTrajectory = function(target, options) {
 
-    return this.measure.getNewNED(
-        coords, (onlyMatrix === false) ? false : true);
-};
-
-
-Map.prototype.getCameraInfo = function() {
-
-    var camera = this.camera;
-    return {
-        'projectionMatrix' : camera.camera.projection.slice(),
-        'viewMatrix' : camera.camera.modelview.slice(),
-        'viewProjectionMatrix' : camera.camera.mvp.slice(),
-        'rotationMatrix' : camera.camera.rotationview.slice(),
-        'position' : this.camera.position.slice(),
-        'vector' : this.camera.vector.slice(),
-        'distance' : this.camera.distance,
-        'height' : this.camera.height
-    };
-};
-
-
-Map.prototype.isPointInsideCameraFrustum = function(point) {
-
-    return this.camera.camera.pointVisible(point, this.camera.position);
-};
-
-
-Map.prototype.isBBoxInsideCameraFrustum = function(bbox) {
-
-    return this.camera.camera.bboxVisible(
-        { min:bbox[0], max:bbox[1] }, this.camera.position);
-};
-
-
-Map.prototype.generateTrajectory = function(p1, p2, options) {
-
-    p1 = new MapPosition(p1);
-    p2 = new MapPosition(p2);
-    return (new MapTrajectory(this, p1, p2, options)).generate();
-};
-
-
-Map.prototype.generatePIHTrajectory = function(
-    position, azimuth, distance, options) {
-
-    options = options || {};
-    var p = new MapPosition(position);
-    options['distance'] = distance;
-    options['azimuth'] = azimuth;
-    options['distanceAzimuth'] = true;
-    return (new MapTrajectory(this, p, p, options)).generate();
+    return (new MapTrajectory(this, this.outerMap.camera, target, options))
+        .generate();
 };
 
 
@@ -877,7 +769,7 @@ Map.prototype.getScreenDepth = function(
 
     if (useGeometricIntersection) {
 
-        var cameraPos = this.camera.position;
+        var cameraPos = this.outerMap.camera.geometry.eye;
         var ray = this.renderer.getScreenRay(
             screenX, screenY, coordinateSpace), a, d;
 
@@ -932,15 +824,15 @@ Map.prototype.getScreenDepth = function(
 };
 
 
-Map.prototype.getHitCoords = function(screenX, screenY, mode, lod) {
+Map.prototype.getHitCoords = function(screenX, screenY, altitudeRef, lod) {
     if (this.hitMapDirty) {
         this.outerMap.updateDepthHitmap();
     }
 
     var cameraSpaceCoords = this.renderer.hitTest(screenX, screenY);
-    
-    var fallbackUsed = false; 
-    var cameraPos = this.camera.position;
+
+    var fallbackUsed = false;
+    var cameraPos = this.outerMap.camera.geometry.eye;
     var worldPos;
 
     var ray = cameraSpaceCoords[4], a, d;
@@ -1007,12 +899,12 @@ Map.prototype.getHitCoords = function(screenX, screenY, mode, lod) {
     var navCoords = this.convert.convertCoords(worldPos, 'physical', 'navigation');
 
     navCoords[2] = this.renderer.getUnsuperElevatedHeight(
-        navCoords[2], this.position);
+        navCoords[2], this.outerMap.selectionCamera.viewExtent);
 
-    if (mode == 'float') {
+    if (altitudeRef == 'terrain') {
         lod =  (lod != null) ? lod : this.measure.getOptimalHeightLod(navCoords, 100, this.config.mapNavSamplesPerViewExtent);
         var surfaceHeight = this.measure.getSurfaceHeight(navCoords, lod);
-        navCoords[2] -= surfaceHeight[0]; 
+        navCoords[2] -= surfaceHeight[0];
     }
 
     return navCoords;

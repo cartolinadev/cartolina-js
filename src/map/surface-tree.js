@@ -9,7 +9,6 @@ var MapSurfaceTile = MapSurfaceTile_;
 
 var MapSurfaceTree = function(map, freeLayer, freeLayerSurface) {
     this.map = map;
-    this.camera = map.camera;
     this.rootId = [0,0,0];
     this.freeLayer = freeLayer;
     this.freeLayerSurface = freeLayerSurface;
@@ -137,7 +136,7 @@ MapSurfaceTree.prototype.drawSurfaceFit = function(shift) {
 
     var map = this.map;
     var node = tile.metanode;
-    var cameraPos = map.camera.position;
+    var cameraPos = map.outerMap.selectionCamera.geometry.eye;
 
     if (!tile.bboxVisible(tile.id, cameraPos, node)) {
         return;
@@ -402,7 +401,7 @@ MapSurfaceTree.prototype.processDrawBuffer = function(draw, drawTiles, cameraPos
     var scanExtents = (!this.freeLayerSurface && map.config.mapFeatureStickMode[0] == 2);
     var hmax = -999999, hmin = 999999;
     var renderer = map.renderer;
-    var mvp = this.camera.getMvpMatrix(), p1, p2, camVec, length, tilt, factor, i, tile, node;
+    var p1, p2, camVec, length, tilt, factor, i, tile, node;
 
     map.gpuCache.skipCostCheck = true;
 
@@ -463,7 +462,7 @@ MapSurfaceTree.prototype.processDrawBuffer = function(draw, drawTiles, cameraPos
 
     map.outerMap.withNavigationCamera(function() {
 
-        drawSelectedBuffer(map.camera.position);
+        drawSelectedBuffer(map.outerMap.camera.geometry.eye);
     });
 
     if (scanExtents) {

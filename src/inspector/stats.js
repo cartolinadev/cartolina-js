@@ -1,6 +1,7 @@
 
 
 import getVersion from '../version';
+import * as positionCodecs from '../map/position-codecs';
 
 
 var InspectorStats = function(inspector) {
@@ -211,12 +212,13 @@ InspectorStats.prototype.updateStatsPanel = function(stats) {
         const verticalExaggeration = map.outerMap.verticalExaggeration;
 
         if (verticalExaggeration.scaleRamp) {
-            const position = map.outerMap.getSelectionPosition();
-            text2 += '<br/>VE scale factor: ' +
-                verticalExaggeration.scaleFactor(position).toFixed(2) + '<br/>';
+            const viewExtent = map.outerMap.selectionCamera.viewExtent;
+            text2 += '<br/>VE scale factor: '
+                + verticalExaggeration.scaleFactor(viewExtent).toFixed(2)
+                + '<br/>';
             text2 += 'Map scale : 1 : ' +
                 Math.round(verticalExaggeration.scaleDenominator(
-                    position.pos[8])).toLocaleString() + '<br/>';
+                    viewExtent)).toLocaleString() + '<br/>';
         }
     }
 
@@ -283,16 +285,8 @@ InspectorStats.prototype.updateStatsPanel = function(stats) {
     this.infoElement.innerHTML = text;
 
     if (map) {
-        var p = map.getPosition();
-        var s = '';
-        s += p.getViewMode() + ',';
-        var c = p.getCoords();
-        s += c[0] + ',' + c[1] + ',' + p.getHeightMode() + ',' + c[2].toFixed(2) + ',';
-        var o = p.getOrientation();
-        s += o[0].toFixed(2) + ',' + o[1].toFixed(2) + ',' + o[2].toFixed(2) + ',';
-        s += p.getViewExtent().toFixed(2) + ',' + p.getFov().toFixed(2);
-        
-        //var value = JSON.stringify(p.pos);
+        var s = positionCodecs.vts.encodeString(
+            map.outerMap.camera.definition);
 
         if (this.posElement.value != s) {
             this.posElement.value = s;

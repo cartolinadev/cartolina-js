@@ -2,7 +2,6 @@
  * vertical-exaggeration.ts - scale terrain by elevation and map scale
  */
 
-import type MapPosition from './position';
 import type Map from './map';
 import type * as viewerConfig from '../viewer-config';
 import * as math from '../utils/math';
@@ -177,14 +176,13 @@ class VerticalExaggeration {
     }
 
     /**
-     * @param position current map position, or a vertical extent value
-     *   directly (the value normally sourced from `position.pos[8]`)
+     * @param viewExtent the vertical view extent the scale ramp follows
      * @returns a tuple of 7 numbers describing the vertical exaggeration.
      *   If the original ramp spec was [h1, h2, f1, f2], the returned
      *   value is something like:
      *   [h1, f1, h2, f2, h2-h1, f2-f1, 1.0 / (h2-h1)]
      */
-    vaParams(position: MapPosition | number): ElevationRamp {
+    vaParams(viewExtent: number): ElevationRamp {
 
         if (!this.enabled()) return [0, 1, 1000, 1, 1000, 0, 1.0 / 1000];
 
@@ -195,8 +193,8 @@ class VerticalExaggeration {
 
         // scale ramp
         if (this.scaleRamp_) {
-            retval[1] *= this.scaleFactor(position);
-            retval[3] *= this.scaleFactor(position);
+            retval[1] *= this.scaleFactor(viewExtent);
+            retval[3] *= this.scaleFactor(viewExtent);
 
             retval[5] = retval[3] - retval[1];
         }
@@ -208,9 +206,9 @@ class VerticalExaggeration {
      * Exaggerates a height.
      *
      * @param height model height in metres
-     * @param position current map position, or a vertical extent value
+     * @param viewExtent the vertical view extent the scale ramp follows
      */
-    apply(height: number, position: MapPosition | number): number {
+    apply(height: number, viewExtent: number): number {
 
         if (!this.enabled()) return height;
 
@@ -219,7 +217,7 @@ class VerticalExaggeration {
             ? this.applyElevationRamp(height) : height;
 
         // scale ramp
-        if (this.scaleRamp_) retval *= this.scaleFactor(position);
+        if (this.scaleRamp_) retval *= this.scaleFactor(viewExtent);
 
         return retval;
     }
@@ -228,9 +226,9 @@ class VerticalExaggeration {
      * Reverses `apply`.
      *
      * @param height exaggerated height in metres
-     * @param position current map position, or a vertical extent value
+     * @param viewExtent the vertical view extent the scale ramp follows
      */
-    unapply(height: number, position: MapPosition | number): number {
+    unapply(height: number, viewExtent: number): number {
 
         if (!this.enabled()) return height;
 
@@ -243,7 +241,7 @@ class VerticalExaggeration {
         // when it undoes the two in reverse.
 
         // scale ramp
-        if (this.scaleRamp_) retval /= this.scaleFactor(position);
+        if (this.scaleRamp_) retval /= this.scaleFactor(viewExtent);
 
         // elevation ramp
         if (this.elevationRamp_)
@@ -262,12 +260,12 @@ class VerticalExaggeration {
      * shader adds the eye position to reach physical coordinates; this
      * one is given them.
      *
-     * @param point    physical coordinates
-     * @param position current map position, or a vertical extent value
+     * @param point      physical coordinates
+     * @param viewExtent the vertical view extent the scale ramp follows
      */
     applyPhys2(
         point: math.vec3,
-        position: MapPosition | number,
+        viewExtent: number,
     ): { point: math.vec3, displacement: math.vec3 } {
 
         // this is in an approximation, but sufficient for the purpose
@@ -287,7 +285,7 @@ class VerticalExaggeration {
         const h = ll - majorAxis;
 
         // obtain exaggerated height
-        const hNew = this.apply(h, position);
+        const hNew = this.apply(h, viewExtent);
 
         // local normal (on sphere) is [point[0], point[1], geoPosZ];
         // back to ellipsoid coordinates (transpose of inverse, hence
@@ -316,30 +314,25 @@ class VerticalExaggeration {
     /**
      * Exaggerates a point in physical coordinates.
      *
-     * @param point    physical coordinates
-     * @param position current map position, or a vertical extent value
+     * @param point      physical coordinates
+     * @param viewExtent the vertical view extent the scale ramp follows
      */
-    applyPhys(
-        point: math.vec3,
-        position: MapPosition | number,
-    ): math.vec3 {
+    applyPhys(point: math.vec3, viewExtent: number): math.vec3 {
 
-        return this.applyPhys2(point, position).point;
+        return this.applyPhys2(point, viewExtent).point;
     }
 
     /**
-     * The scale ramp's factor at the given position.
+     * The scale ramp's factor at the given view extent.
      *
-     * @param position current map position, or a vertical extent value
+     * @param viewExtent the vertical view extent the scale ramp follows
      */
-    scaleFactor(position: MapPosition | number): number {
+    scaleFactor(viewExtent: number): number {
 
         if (!this.enabled() || !this.scaleRamp_) return 1.0;
 
-        const extent = typeof position === 'number'
-            ? position : position.pos[8];
         const r = this.scaleRamp_;
-        const sd = this.scaleDenominator(extent);
+        const sd = this.scaleDenominator(viewExtent);
         const clamped = math.clamp(sd, r.sd0, r.sd1);
         return r.va0 * Math.pow(clamped / r.sd0, r.exponent);
     }

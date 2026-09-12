@@ -252,11 +252,11 @@ Presenter.prototype.linksDecode = function(obj) {
     }
     
     if (transition === null) {
-        this.browser.autopilot.flyTo(position);
+        this.browser.flyTo(position);
     } else if (transition == 'teleport') {
-        this.browser.core.getMap().setPosition(position);
+        this.browser.setPosition(position);
     } else {
-        this.browser.autopilot.flyTo(position);
+        this.browser.flyTo(position);
         // Feature to be considered
         // browser.flyTo(position, {mode : transition});
     }

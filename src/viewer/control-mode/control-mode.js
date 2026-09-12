@@ -1,12 +1,6 @@
 
-import ControlModeDisabled_ from './disabled';
-import {ControlModeMapObserver as ControlModeMapObserver_} from './map-observer';
-import ControlModePano_ from './pano';
-
-//get rid of compiler mess
-var ControlModeDisabled = ControlModeDisabled_;
-var ControlModeMapObserver = ControlModeMapObserver_;
-var ControlModePano = ControlModePano_;
+import ControlModeDisabled from './disabled';
+import {ControlModeMapObserver} from './map-observer';
 
 
 var ControlMode = function(browser, interactive) {
@@ -39,7 +33,6 @@ var ControlMode = function(browser, interactive) {
     // default control modes
     this.addControlMode('map-observer', new ControlModeMapObserver(browser));
     this.addControlMode('disabled', new ControlModeDisabled());
-    this.addControlMode('pano', new ControlModePano(browser));
 
     // use map observer mode as default
     this.setDefaultControlMode();

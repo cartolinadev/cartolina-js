@@ -10,7 +10,7 @@ import ConfigStore from '../config-store';
 import { GpuDevice } from '../renderer/gpu/device';
 import * as viewerConfig from '../viewer-config';
 import type * as StyleSchema from '../map/style-schema';
-import MapPosition from '../map/position';
+import * as positionCodecs from '../map/position-codecs';
 import type LegacyMap from '../map/legacy-map';
 import type VerticalExaggeration from '../map/vertical-exaggeration';
 import * as utils from '../utils/utils';
@@ -446,23 +446,70 @@ class Viewer {
     // -------------------------------------------------------------------------
 
     /**
-     * Sets the camera position.
+     * Returns the camera definition, or null before a map is loaded.
+     */
+    getCamera(): Map.CameraDefinition | null {
+
+        this.assertAlive();
+        return this.legacyMap ? this.map_.camera.definition : null;
+    }
+
+    /**
+     * Moves the camera at once: replaces the given parts of its
+     * definition. No effect before a map is loaded.
      *
-     * @param position a 10-component vts-geospatial position array or
-     *   `MapPosition` instance
+     * @param definition the parts of the definition to change
+     */
+    jumpTo(definition: Partial<Map.CameraDefinition>): this {
+
+        this.assertAlive();
+        if (this.legacyMap) this.map_.camera.set(definition);
+        return this;
+    }
+
+    /**
+     * Flies the camera to a target along a generated trajectory. No
+     * effect before a map is loaded, and a refused position is ignored.
+     *
+     * @param target a camera definition or a ten-component position
+     * @param options flight shaping options
+     */
+    flyTo(
+        target: Map.CameraDefinition | Map.PositionInput,
+        options?: Map.FlyToOptions,
+    ): this {
+
+        this.assertAlive();
+
+        const definition = Array.isArray(target)
+            ? positionCodecs.vts.decode(target) : target;
+
+        if (this.legacyMap && definition)
+            this.autopilot_.flyTo(definition, options ?? {});
+
+        return this;
+    }
+
+    /**
+     * Sets the camera from a ten-component vts-geospatial position.
+     * No effect before a map is loaded; a refused position leaves the
+     * camera unchanged.
      */
     setPosition(position: Map.PositionInput): this {
 
         this.assertAlive();
-        this.legacyMap?.setPosition(position);
+        if (this.legacyMap) this.map_.setPosition(position);
         return this;
     }
 
-    /** Returns the current camera position as a `MapPosition` instance. */
-    getPosition(): MapPosition | null {
+    /**
+     * Returns the camera as a ten-component vts-geospatial position, or
+     * null before a map is loaded.
+     */
+    getPosition(): Map.PositionInput | null {
 
         this.assertAlive();
-        return this.legacyMap?.getPosition() ?? null;
+        return this.legacyMap ? this.map_.getPosition() : null;
     }
 
     // -------------------------------------------------------------------------
@@ -506,25 +553,23 @@ class Viewer {
     }
 
     /**
-     * Returns the vertical exaggeration scale factor at the given position.
+     * Returns the vertical exaggeration scale factor at the given view
+     * extent.
      *
-     * If `position` is omitted, returns the factor for the current selection
-     * position. During freeze diagnostics this matches the vertical
-     * exaggeration used for terrain rendering.
+     * If `viewExtent` is omitted, returns the factor for the current
+     * selection camera. During freeze diagnostics this matches the
+     * vertical exaggeration used for terrain rendering.
      *
-     * @param position a `MapPosition` instance
+     * @param viewExtent vertical view extent in metres
      */
-    getVeScaleFactor(position?: MapPosition): number {
+    getVeScaleFactor(viewExtent?: number): number {
 
         this.assertAlive();
-        const currentPosition = position
-            ?? this.map_.getSelectionPosition();
 
-        if (!currentPosition) {
-            throw new Error('No map is loaded.');
-        }
+        if (!this.legacyMap) throw new Error('No map is loaded.');
 
-        return this.map_.getVeScaleFactor(currentPosition);
+        return this.map_.getVeScaleFactor(
+            viewExtent ?? this.map_.selectionCamera.viewExtent);
     }
 
     /**
@@ -583,18 +628,18 @@ class Viewer {
      *
      * @param screenX canvas X coordinate in CSS pixels
      * @param screenY canvas Y coordinate in CSS pixels
-     * @param mode height mode (`'fix'` or `'float'`)
+     * @param altitudeRef what the returned height is measured from
      * @param lod optional level-of-detail hint
      */
     getHitCoords(
         screenX: number,
         screenY: number,
-        mode: Map.HeightMode,
+        altitudeRef: Map.AltitudeRef,
         lod?: Map.Lod,
     ): vec3 | null {
 
         this.assertAlive();
-        return this.map_.getHitCoords(screenX, screenY, mode, lod);
+        return this.map_.getHitCoords(screenX, screenY, altitudeRef, lod);
     }
 
     // -------------------------------------------------------------------------
@@ -703,7 +748,7 @@ class Viewer {
         // which carries vertical exaggeration, so the point is
         // exaggerated the same way before its distance is measured.
         const physCoords = this.convertCoordsFromNavToPhys(
-            pos, 'fix', undefined, true
+            pos, 'datum', undefined, true
         );
         if (!physCoords) return false;
 
@@ -816,17 +861,17 @@ class Viewer {
      * (lon/lat/geodetic height) coordinates.
      *
      * @param pos `[lon, lat, height]` in public space
-     * @param mode height mode (`'fix'` or `'float'`)
+     * @param altitudeRef what the height is measured from
      * @param lod optional level-of-detail hint
      */
     convertCoordsFromPublicToNav(
         pos: vec3,
-        mode: Map.HeightMode,
+        altitudeRef: Map.AltitudeRef,
         lod?: Map.Lod,
     ): vec3 | null {
 
         this.assertAlive();
-        return this.map_.convertCoordsFromPublicToNav(pos, mode, lod);
+        return this.map_.convertCoordsFromPublicToNav(pos, altitudeRef, lod);
     }
 
     /**
@@ -836,54 +881,54 @@ class Viewer {
      * `depth <= 1` (in front of the camera).
      *
      * @param pos `[x, y, z]` in navigation space
-     * @param mode height mode (`'fix'` or `'float'`)
+     * @param altitudeRef what the height is measured from
      * @param lod optional level-of-detail hint
      */
     convertCoordsFromNavToCanvas(
         pos: vec3,
-        mode: Map.HeightMode,
+        altitudeRef: Map.AltitudeRef,
         lod?: Map.Lod,
     ): vec3 | null {
 
         this.assertAlive();
-        return this.map_.convertCoordsFromNavToCanvas(pos, mode, lod);
+        return this.map_.convertCoordsFromNavToCanvas(pos, altitudeRef, lod);
     }
 
     /**
      * Converts navigation coordinates to public (lon/lat/height) coordinates.
      *
      * @param pos `[x, y, z]` in navigation space
-     * @param mode height mode
+     * @param altitudeRef what the height is measured from
      * @param lod optional level-of-detail hint
      */
     convertCoordsFromNavToPublic(
         pos: vec3,
-        mode: Map.HeightMode,
+        altitudeRef: Map.AltitudeRef,
         lod?: Map.Lod,
     ): vec3 | null {
 
         this.assertAlive();
-        return this.map_.convertCoordsFromNavToPublic(pos, mode, lod);
+        return this.map_.convertCoordsFromNavToPublic(pos, altitudeRef, lod);
     }
 
     /**
      * Converts navigation coordinates to physical (ECEF) coordinates.
      *
      * @param pos `[x, y, z]` in navigation space
-     * @param mode height mode
+     * @param altitudeRef what the height is measured from
      * @param lod optional level-of-detail hint
      * @param applyVerticalExaggeration whether to apply vertical exaggeration
      */
     convertCoordsFromNavToPhys(
         pos: vec3,
-        mode: Map.HeightMode,
+        altitudeRef: Map.AltitudeRef,
         lod?: Map.Lod,
         applyVerticalExaggeration?: boolean,
     ): vec3 | null {
 
         this.assertAlive();
         return this.map_.convertCoordsFromNavToPhys(
-            pos, mode, lod, applyVerticalExaggeration);
+            pos, altitudeRef, lod, applyVerticalExaggeration);
     }
 
     /**
@@ -913,14 +958,12 @@ class Viewer {
     getScaleDenominator(extent?: number): number {
 
         this.assertAlive();
-        const currentExtent = extent
-            ?? this.map_.getSelectionPosition()?.getViewExtent();
 
-        if (currentExtent === undefined) {
+        if (extent === undefined && !this.legacyMap)
             throw new Error('No map is loaded.');
-        }
 
-        return this.map_.getScaleDenominator(currentExtent);
+        return this.map_.getScaleDenominator(
+            extent ?? this.map_.selectionCamera.viewExtent);
     }
 
     // -------------------------------------------------------------------------
@@ -1173,25 +1216,9 @@ class Viewer {
 
         const params = utils.getParamsFromUrl(
             window.location.href) as Record<string, string>;
-        let position = map.getPosition();
-        position = map.convertPositionHeightMode(position, 'fix', true);
 
-        const coords = position.getCoords();
-        const orientation = position.getOrientation();
-        const serialized = [
-            position.getViewMode(),
-            coords[0].toFixed(6),
-            coords[1].toFixed(6),
-            position.getHeightMode(),
-            coords[2].toFixed(2),
-            orientation[0].toFixed(2),
-            orientation[1].toFixed(2),
-            orientation[2].toFixed(2),
-            position.getViewExtent().toFixed(2),
-            position.getFov().toFixed(2),
-        ].join(',');
-
-        params.pos = serialized;
+        params.pos = positionCodecs.vts.encodeString(
+            this.map_.camera.withAltitudeRef('datum'));
 
         if (this.mapInteracted_) {
 
@@ -1319,7 +1346,10 @@ namespace Viewer {
      * the `Map` alias (`Map.PositionInput`, `Map.OverlaySpec`, …). Each
      * forwards to the module that owns the type.
      */
-    export type PositionInput = import('../map/types').PositionInput;
+    export type PositionInput = Map.PositionInput;
+    export type CameraDefinition = Map.CameraDefinition;
+    export type AltitudeRef = Map.AltitudeRef;
+    export type FlyToOptions = Map.FlyToOptions;
     export type OverlaySpec = Map.OverlaySpec;
     export type ViewerEventMap = Map.ViewerEventMap;
     export type VerticalExaggerationSpec = Map.VerticalExaggerationSpec;

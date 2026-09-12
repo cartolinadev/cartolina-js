@@ -149,9 +149,10 @@ Inspector.prototype.onMapUpdate = function() {
     
     if (this.drawRadar && this.circleTexture) {
         //var renderer = this.core.getRendererInterface();
-        var pos = map.getPosition();
+        var camera = map.outerMap.camera;
+        var probe = camera.clone();
         var count = 16;
-        var step = pos.getViewExtent() / (count * 4);
+        var step = camera.viewExtent / (count * 4);
 
         var cbuffer = new Array(count * count);
 
@@ -176,10 +177,12 @@ Inspector.prototype.onMapUpdate = function() {
                 var a = Math.atan2(dy, dx);
                 var l = Math.sqrt(dx*dx + dy*dy);
 
-                var pos2 = map.movePositionCoordsTo(pos, math.degrees(a), l);
-                var coords = pos2.getCoords();
-                
-                var screenCoords = map.convertCoordsFromNavToCanvas([coords[0], coords[1], 0], 'float', this.radarLod);
+                probe.set({ center: camera.center });
+                probe.pan(math.degrees(a), l);
+                var coords = probe.center;
+
+                var screenCoords = map.convertCoordsFromNavToCanvas(
+                    [coords[0], coords[1], 0], 'terrain', this.radarLod);
 
                 cbuffer[j * count + i] = screenCoords;
             }            
@@ -250,29 +253,29 @@ Inspector.prototype.drawFreezeFrustum = function() {
             this.core.renderer.drawFrustumPyramid(
                 this.freeze.frustumApex,
                 this.freeze.frustumBase,
-                legacyMap.camera.position);
+                legacyMap.outerMap.camera.geometry.eye);
         }
     }
 };
 
 
 Inspector.prototype.toggleFreeze = function() {
-    this.freeze.toggleFrozen(this.core.getMap());
+    this.freeze.toggleFrozen(this.core);
 };
 
 
 Inspector.prototype.resetFreezeView = function() {
-    this.freeze.resetView(this.core.getMap());
+    this.freeze.resetView(this.core);
 };
 
 
 Inspector.prototype.setFreezeControlsActive = function(active) {
-    this.freeze.setControlsActive(this.core.getMap(), active);
+    this.freeze.setControlsActive(this.core, active);
 };
 
 
 Inspector.prototype.toggleFreezeFrustum = function() {
-    this.freeze.toggleFrustum(this.core.getMap(), this.core.renderer);
+    this.freeze.toggleFrustum(this.core);
 };
 
 

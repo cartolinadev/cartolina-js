@@ -283,12 +283,12 @@ class ElevationStore {
 
         const legacyMap = this.map_.map!;
 
-        const drawn = this.map_.withNavigationCamera(
-            () => this.units_.rasterizeRig(
-                rig,
-                legacyMap.camera.position,
-                legacyMap.isGeocent,
-                maskTexture));
+        // the pass's frame was set up from the selection camera
+        const drawn = this.units_.rasterizeRig(
+            rig,
+            this.map_.selectionCamera.geometry.eye,
+            legacyMap.isGeocent,
+            maskTexture);
 
         // A rig that cannot draw — the GPU cache took its mesh since the
         // traversal found it ready — leaves a hole no sample can detect,

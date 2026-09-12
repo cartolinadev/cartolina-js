@@ -188,7 +188,7 @@ export class WaypointMap {
         this._emit('slide-change', { index, position: entry.position });
         this._emit('fly-start',    { index, position: entry.position });
 
-        this._viewer.autopilot.flyTo(entry.position, flyToOpts);
+        this._viewer.flyTo(entry.position, flyToOpts);
     }
 
     /** Destroy the map, markers, and event listeners. */

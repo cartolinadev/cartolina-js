@@ -315,9 +315,10 @@ MapSurfaceTile.prototype.isMetanodeReady = function(tree, priority, preventLoad)
     // own it bakes a node once and never refreshes it. Compare the factor
     // at the current bake position against the one last baked into this
     // node and rebake when it differs.
+    var viewExtent = this.map.outerMap.selectionCamera.viewExtent;
     var seFactor = renderer.useSuperElevation
-        ? this.map.outerMap.verticalExaggeration.scaleFactor(
-            this.map.position) : 1;
+        ? this.map.outerMap.verticalExaggeration.scaleFactor(viewExtent)
+        : 1;
 
     if (this.seCounter != renderer.seCounter
             || node.veBakedFactor !== seFactor) {
@@ -326,9 +327,9 @@ MapSurfaceTile.prototype.isMetanodeReady = function(tree, priority, preventLoad)
 
         if (renderer.useSuperElevation) {
             node.minZ = renderer.getSuperElevatedHeight(node.minZ2,
-                                                        this.map.position);
+                                                        viewExtent);
             node.maxZ = renderer.getSuperElevatedHeight(node.maxZ2,
-                                                        this.map.position);
+                                                        viewExtent);
         } else {
             node.minZ = node.minZ2;
             node.maxZ = node.maxZ2;
@@ -388,7 +389,7 @@ MapSurfaceTile.prototype.checkMetanode = function(tree, priority) {
 
 MapSurfaceTile.prototype.bboxVisible = function(id, cameraPos, node) {
     var map = this.map;
-    var camera = map.camera;
+    var camera = map.outerMap.selectionCamera;
     if (id[0] < map.measure.minDivisionNodeDepth) {
         return true;
     }
@@ -398,9 +399,10 @@ MapSurfaceTile.prototype.bboxVisible = function(id, cameraPos, node) {
         if (node) {
             //if (true) {  //version with perspektive
             var p2 = node.diskPos;
-            var p1 = camera.position;
+            var p1 = camera.geometry.eye;
             var rayVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
-            var distance = vec3.normalize4(rayVec) * camera.distanceFactor;
+            var distance = vec3.normalize4(rayVec)
+                * Math.tan(math.radians(camera.fovy * 0.5));
                 //vec3.normalize(camVec);
 
             var a = vec3.dot(rayVec, node.diskNormal);
@@ -415,7 +417,7 @@ MapSurfaceTile.prototype.bboxVisible = function(id, cameraPos, node) {
         }
     }
 
-    return camera.camera.pointsVisible(node.bbox2, cameraPos);
+    return map.renderer.camera.pointsVisible(node.bbox2, cameraPos);
 };
 
 MapSurfaceTile.prototype.getPixelSize = function(bbox, screenPixelSize, cameraPos, worldPos, returnDistance) {
@@ -445,7 +447,7 @@ MapSurfaceTile.prototype.getPixelSize = function(bbox, screenPixelSize, cameraPo
     }
 
     var factor = 0;
-    var camera = this.map.camera.camera;
+    var camera = this.map.renderer.camera;
 
     //find bbox sector
     if (0 < tilePos1y) { //top row - zero means camera position in y
@@ -538,10 +540,11 @@ MapSurfaceTile.prototype.getPixelSize = function(bbox, screenPixelSize, cameraPo
 };
 
 MapSurfaceTile.prototype.getPixelSize3 = function(node, screenPixelSize) {
-    var camera = this.map.camera;
-    var cameraDistance = camera.geocentDistance;// * factor;
+    var geometry = this.map.outerMap.selectionCamera.geometry;
+    var cameraDistance = geometry.eyeDistance;// * factor;
 
-    var a = vec3.dot(camera.geocentNormal, node.diskNormal); //get angle between tile normal and cameraGeocentNormal
+    //get angle between tile normal and the eye's geocentric normal
+    var a = vec3.dot(geometry.eyeNormal, node.diskNormal);
     var d = cameraDistance - (node.diskDistance + (node.maxZ - node.minZ)), d2; //vertical distance from top bbox level
 
     if (a < node.diskAngle2) { //is camera inside tile conus?
@@ -575,7 +578,7 @@ MapSurfaceTile.prototype.getPixelSize3 = function(node, screenPixelSize) {
         }
     }
 
-    return [camera.camera.scaleFactor2(d) * screenPixelSize, d];
+    return [this.map.renderer.camera.scaleFactor2(d) * screenPixelSize, d];
 };
 
 
@@ -583,10 +586,11 @@ MapSurfaceTile.prototype.updateTexelSize = function() {
     var pixelSize, factor, v, p;
     var map = this.map;
     var draw = map.draw;
-    var camera = map.camera;
+    var camera = map.renderer.camera;
+    var geometry = map.outerMap.selectionCamera.geometry;
     var texelSizeFit = draw.texelSizeFit;
     var node = this.metanode;
-    var cameraPos = map.camera.position;
+    var cameraPos = geometry.eye;
     var preciseDistance = map.isGeocent;
 
     if (node.hasGeometry()) {
@@ -599,8 +603,8 @@ MapSurfaceTile.prototype.updateTexelSize = function() {
             screenPixelSize = draw.ndcToScreenPixel * ((node.bbox ? node.bbox.maxSize : node.bboxMaxSize) / node.displaySize);
         }
 
-        if (camera.camera.ortho) {
-            var height = camera.camera.getViewHeight();
+        if (camera.ortho) {
+            var height = camera.getViewHeight();
             pixelSize = [(screenPixelSize*2.0) / height, height];
         } else {
 
@@ -609,9 +613,9 @@ MapSurfaceTile.prototype.updateTexelSize = function() {
                 if (!preciseDistance) {
                     screenPixelSize = draw.ndcToScreenPixel * ((node.bbox ? node.bbox.maxSize : node.bboxMaxSize) / 256);
 
-                    factor = (node.displaySize / 256) * camera.distance;
+                    factor = (node.displaySize / 256) * geometry.distance;
 
-                    v = camera.vector; //move camera away hack
+                    v = geometry.forward; //move camera away hack
                     p = [cameraPos[0] - v[0] * factor, cameraPos[1] - v[1] * factor, cameraPos[2] - v[2] * factor];
 
                     pixelSize = this.getPixelSize(node.bbox, screenPixelSize, p, p, true);
@@ -628,9 +632,9 @@ MapSurfaceTile.prototype.updateTexelSize = function() {
 
                 if (!preciseDistance && texelSizeFit > 1.1) {
                     screenPixelSize = draw.ndcToScreenPixel * node.pixelSize * (texelSizeFit / 1.1);
-                    factor = (texelSizeFit / 1.1) * camera.distance;
+                    factor = (texelSizeFit / 1.1) * geometry.distance;
 
-                    v = camera.vector; //move camera away hack
+                    v = geometry.forward; //move camera away hack
                     p = [cameraPos[0] - v[0] * factor, cameraPos[1] - v[1] * factor, cameraPos[2] - v[2] * factor];
 
                     pixelSize = this.getPixelSize(node.bbox, screenPixelSize, p, p, true);

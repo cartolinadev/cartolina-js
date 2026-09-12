@@ -5,22 +5,18 @@
 import Atmosphere from './atmosphere';
 import Renderer from '../renderer/renderer';
 import Inspector from '../inspector/inspector';
-import MapPosition from './position';
+import MapCamera from './camera';
+import * as positionCodecs from './position-codecs';
 import EventBus from './event-bus';
 import type ConfigStore from '../config-store';
 import * as viewerConfig from '../viewer-config';
-import type {
-    HeightMode,
-    Lod,
-    PositionInput,
-} from './types';
+import type { Lod } from './types';
 import type { vec3 } from '../utils/math';
 import * as utils from '../utils/utils';
 import { utilsUrl } from '../utils/url';
 import { platform } from '../utils/platform';
 import { grayPngDecodeAvailable } from '../utils/gray-png';
 import LegacyMap from './legacy-map';
-import FreezeCameraState from './freeze-camera-state';
 import { defaultOverrides, type Overrides } from './overrides';
 import FrameProfiler from './frame-profiler';
 import MapStyle from './style';
@@ -91,7 +87,7 @@ class Map {
         element: HTMLElement,
         configStore: ConfigStore<viewerConfig.ViewerConfig>,
         style: string | StyleSchema.StyleSpecification,
-        position?: PositionInput,
+        position?: Map.PositionInput,
         transformRequest?: utils.TransformRequestCallback,
     ) {
 
@@ -335,14 +331,12 @@ class Map {
 
     /**
      * Returns the vertical exaggeration scale-ramp factor at the given
-     * position.
-     *
-     * @param position current map position, or a view extent value
+     * view extent.
      */
-    getVeScaleFactor(position: MapPosition | number): number {
+    getVeScaleFactor(viewExtent: number): number {
 
         this.assertAlive();
-        return this.verticalExaggeration.scaleFactor(position);
+        return this.verticalExaggeration.scaleFactor(viewExtent);
     }
 
     /**
@@ -643,18 +637,18 @@ class Map {
      * (Cartesian) coordinates.
      *
      * @param pos `[lon, lat, height]` in public space
-     * @param mode height mode (`'fix'` or `'float'`)
+     * @param altitudeRef what the height is measured from
      * @param lod optional level-of-detail hint
      */
     convertCoordsFromPublicToNav(
         pos: vec3,
-        mode: HeightMode,
+        altitudeRef: MapCamera.AltitudeRef,
         lod?: Lod,
     ): vec3 | null {
 
         this.assertAlive();
         return this.map?.convertCoordsFromPublicToNav(
-            pos, mode, lod) ?? null;
+            pos, altitudeRef, lod) ?? null;
     }
 
     /**
@@ -664,18 +658,18 @@ class Map {
      * `depth <= 1` (in front of the camera).
      *
      * @param pos `[x, y, z]` in navigation space
-     * @param mode height mode (`'fix'` or `'float'`)
+     * @param altitudeRef what the height is measured from
      * @param lod optional level-of-detail hint
      */
     convertCoordsFromNavToCanvas(
         pos: vec3,
-        mode: HeightMode,
+        altitudeRef: MapCamera.AltitudeRef,
         lod?: Lod,
     ): vec3 | null {
 
         this.assertAlive();
         return this.map?.convertCoordsFromNavToCanvas(
-            pos, mode, lod) ?? null;
+            pos, altitudeRef, lod) ?? null;
     }
 
     /**
@@ -683,38 +677,38 @@ class Map {
      * coordinates.
      *
      * @param pos `[x, y, z]` in navigation space
-     * @param mode height mode
+     * @param altitudeRef what the height is measured from
      * @param lod optional level-of-detail hint
      */
     convertCoordsFromNavToPublic(
         pos: vec3,
-        mode: HeightMode,
+        altitudeRef: MapCamera.AltitudeRef,
         lod?: Lod,
     ): vec3 | null {
 
         this.assertAlive();
         return this.map?.convertCoordsFromNavToPublic(
-            pos, mode, lod) ?? null;
+            pos, altitudeRef, lod) ?? null;
     }
 
     /**
      * Converts navigation coordinates to physical (ECEF) coordinates.
      *
      * @param pos `[x, y, z]` in navigation space
-     * @param mode height mode
+     * @param altitudeRef what the height is measured from
      * @param lod optional level-of-detail hint
      * @param includeSE whether to apply super-elevation
      */
     convertCoordsFromNavToPhys(
         pos: vec3,
-        mode: HeightMode,
+        altitudeRef: MapCamera.AltitudeRef,
         lod?: Lod,
         includeSE?: boolean,
     ): vec3 | null {
 
         this.assertAlive();
         return this.map?.convertCoordsFromNavToPhys(
-            pos, mode, lod, includeSE) ?? null;
+            pos, altitudeRef, lod, includeSE) ?? null;
     }
 
     /**
@@ -733,19 +727,19 @@ class Map {
      *
      * @param screenX canvas X coordinate in CSS pixels
      * @param screenY canvas Y coordinate in CSS pixels
-     * @param mode height mode (`'fix'` or `'float'`)
+     * @param altitudeRef what the returned height is measured from
      * @param lod optional level-of-detail hint
      */
     getHitCoords(
         screenX: number,
         screenY: number,
-        mode: HeightMode,
+        altitudeRef: MapCamera.AltitudeRef,
         lod?: Lod,
     ): vec3 | null {
 
         this.assertAlive();
         return this.map?.getHitCoords(
-            screenX, screenY, mode, lod) ?? null;
+            screenX, screenY, altitudeRef, lod) ?? null;
     }
 
     /**
@@ -785,82 +779,88 @@ class Map {
     }
 
     // -----------------------------------------------------------------
-    // Position accessors (internal, not promoted to Viewer)
+    // Camera
     // -----------------------------------------------------------------
 
     /**
-     * Returns the navigation position — the position driving the live
-     * camera. In freeze mode this is the unfrozen navigation context;
-     * outside freeze mode it equals `getSelectionPosition()`. Returns
-     * `null` before the map is loaded.
-     *
-     * Internal: not promoted to `Viewer`. Public callers should use
-     * `Viewer.getPosition()`.
+     * The camera the map renders from. Throws before a map is loaded.
      */
-    getNavigationPosition(): MapPosition | null {
+    get camera(): MapCamera {
 
-        const legacyMap = this.map;
-        if (legacyMap == null) return null;
-        return this.freeze
-            ? (this.freeze.getNavigationPosition() ?? legacyMap.position)
-            : legacyMap.position;
+        if (!this.camera_) throw new Error('No map is loaded.');
+        return this.camera_;
     }
 
     /**
-     * Returns the selection position — the position driving terrain
-     * selection (culling, texel-size choice, depth sampling). In
-     * freeze mode this is the frozen view; outside freeze mode it
-     * equals `getNavigationPosition()`. Returns `null` before the map
-     * is loaded.
-     *
-     * Internal: not promoted to `Viewer`.
+     * The camera terrain selection runs from: culling, texel-size
+     * choice, depth sampling, and the vertical exaggeration scale. The
+     * frozen clone while freeze mode is active, otherwise `camera`.
      */
-    getSelectionPosition(): MapPosition | null {
+    get selectionCamera(): MapCamera {
 
-        const legacyMap = this.map;
-        if (legacyMap == null) return null;
-        return this.freeze
-            ? (this.freeze.getSelectionPosition() ?? legacyMap.position)
-            : legacyMap.position;
-    }
-
-    // -----------------------------------------------------------------
-    // Camera scope
-    // -----------------------------------------------------------------
-
-    /**
-     * Runs `callback` with the live navigation camera installed.
-     *
-     * In freeze mode the selection context is frozen while navigation
-     * moves. Call this for draw code that must render from the live
-     * position while tile selection still uses the frozen position.
-     * When freeze mode is inactive, calls `callback` with no swap.
-     *
-     * @param callback  code to run under the live camera
-     * @returns the value returned by `callback`
-     */
-    withNavigationCamera<T>(callback: () => T): T {
-
-        return this.freeze
-            ? this.freeze.withNavigationCamera(callback)
-            : callback();
+        return this.selectionCamera_ ?? this.camera;
     }
 
     /**
-     * Runs `callback` with the frozen selection camera installed.
-     *
-     * Use for draw code that must operate in the selection context:
-     * culling, texel-size choice, and depth sampling. When freeze mode
-     * is inactive, calls `callback` with no swap.
+     * Freezes terrain selection at the given camera while `camera`
+     * keeps moving; diagnostic freeze mode.
+     */
+    freezeSelection(camera: MapCamera): void {
+
+        this.selectionCamera_ = camera;
+        this.map?.markDirty();
+    }
+
+    /** Ends freeze mode: selection follows `camera` again. */
+    unfreezeSelection(): void {
+
+        this.selectionCamera_ = null;
+        this.map?.markDirty();
+    }
+
+    /**
+     * Sets the camera from a position. A refused position, such as a
+     * `subj` one, leaves the camera unchanged.
+     */
+    setPosition(position: Map.PositionInput): void {
+
+        const definition = positionCodecs.vts.decode(position);
+        if (definition) this.camera.set(definition);
+    }
+
+    /** The camera as a position. */
+    getPosition(): Map.PositionInput {
+
+        return positionCodecs.vts.encode(this.camera.definition);
+    }
+
+    /**
+     * Runs `callback` with the selection camera installed in the
+     * renderer, so its culling and projection helpers see the frozen
+     * view. Restores `camera` afterwards. Calls `callback` with no swap
+     * while freeze mode is inactive.
      *
      * @param callback  code to run under the selection camera
      * @returns the value returned by `callback`
      */
     withSelectionCamera<T>(callback: () => T): T {
 
-        return this.freeze
-            ? this.freeze.withSelectionCamera(callback)
-            : callback();
+        return this.withInstalledCamera(this.selectionCamera_, callback);
+    }
+
+    /**
+     * Runs `callback` with the view camera installed in the renderer,
+     * inside a selection scope: geodata jobs are collected and drawn
+     * relative to the view camera's eye. Calls `callback` with no swap
+     * while freeze mode is inactive.
+     *
+     * @param callback  code to run under the view camera
+     * @returns the value returned by `callback`
+     */
+    withNavigationCamera<T>(callback: () => T): T {
+
+        return this.withInstalledCamera(
+            this.selectionCamera_ ? this.camera : null, callback);
     }
 
     // -----------------------------------------------------------------
@@ -1021,6 +1021,10 @@ class Map {
             // constructed, so it waits for this point
             this.elevationStore_ = new ElevationStore(this);
 
+            // the view camera stays installed between passes; a pass
+            // that draws from another camera swaps it in and back
+            this.renderer.installCamera(this.camera);
+
             this.bus_.emit('map-loaded',
                 { browserOptions: {} });
             this.markReady_();
@@ -1040,29 +1044,32 @@ class Map {
         // take any completed async copy before this frame's depth queries
         if (this.renderer.hitmapMode > 2) this.renderer.collectHitmap();
 
+        // Accept this tick's terrain height under the camera.
+        const camera = this.camera;
+        camera.update();
+
         // Position-change events.
-        const position = legacyMap.position;
-        const lastPosition = legacyMap.lastPosition;
-        this.moving_ = !position.isSame(lastPosition);
+        const lastDefinition = this.lastDefinition_;
+        this.moving_ = !lastDefinition || !camera.equals(lastDefinition);
         if (this.moving_) {
 
             this.bus_.emit('map-position-changed', {
-                'position': position.toArray(),
-                'last-position': lastPosition.toArray(),
+                'position': positionCodecs.vts.encode(camera.definition),
+                'last-position': lastDefinition
+                    ? positionCodecs.vts.encode(lastDefinition) : [],
             });
         }
 
-        const camera = legacyMap.camera;
-        if (camera.lastTerrainHeight !== camera.terrainHeight) {
+        if (camera.terrainAltitude !== this.lastTerrainAltitude_) {
 
             this.bus_.emit('map-position-fixed-height-changed', {
-                'height': camera.terrainHeight,
-                'last-height': camera.lastTerrainHeight,
+                'height': camera.terrainAltitude,
+                'last-height': this.lastTerrainAltitude_,
             });
         }
 
-        legacyMap.lastPosition = position.clone();
-        camera.lastTerrainHeight = camera.terrainHeight;
+        this.lastDefinition_ = camera.definition;
+        this.lastTerrainAltitude_ = camera.terrainAltitude;
 
         // Canvas size change re-sizes the caches and forces a redraw.
         if (this.renderer.ensureCanvasRenderTarget()) {
@@ -1214,12 +1221,8 @@ class Map {
 
         // draw freeze frustum, if applicable
         const inspector = this.inspector;
-        if (inspector && inspector.hasFreezeFrustum()) {
-
-            this.withNavigationCamera(() => {
-                inspector.drawFreezeFrustum();
-            });
-        }
+        if (inspector && inspector.hasFreezeFrustum())
+            inspector.drawFreezeFrustum();
 
         // draw queued geodata labels and icons
         if (this.overrides.drawEarth
@@ -1231,9 +1234,7 @@ class Map {
             renderer.drawnGeodataTilesFactor =
                 legacyMap.stats.drawnGeodataTilesFactor;
 
-            this.withNavigationCamera(() => {
-                renderer.draw.drawGpuJobs(this.getSelectionPosition()!);
-            });
+            renderer.draw.drawGpuJobs(this.selectionCamera.viewExtent);
         }
 
         // done
@@ -1245,14 +1246,21 @@ class Map {
      * redraw per `renderer.hitmapCopyIntervalMs`; while throttled, the
      * caller keeps reading the previous CPU copy and `hitMapDirty`
      * stays set so the redraw is retried next call.
+     *
+     * The hitmap serves the view camera's picture. A diagnostic may draw
+     * it from the selection camera, under `withSelectionCamera`, to read
+     * straight off the framebuffer; that draw is not throttled, starts no
+     * CPU copy, and leaves the hitmap dirty so the next read redraws it
+     * for the view.
      */
     updateDepthHitmap(): void {
 
         const legacyMap = this.map!;
         const renderer = this.renderer;
+        const forView = renderer.mapCamera === this.camera;
 
         const interval = renderer.hitmapCopyIntervalMs;
-        if (interval > 0) {
+        if (forView && interval > 0) {
             const now = Date.now();
             if ((renderer.lastHitmapCopyTime | 0) !== 0
                 && (now - renderer.lastHitmapCopyTime) < interval) {
@@ -1265,16 +1273,18 @@ class Map {
         this.drawDepthHitmap();
         renderer.beginPass('base');
 
-        if (renderer.hitmapMode > 2) {
-            renderer.copyHitmap();
-        }
+        // a copy of another camera's depth would be drained later as if
+        // it were the view's, and the labels would be tested against it
+        if (forView && renderer.hitmapMode > 2) renderer.copyHitmap();
 
-        legacyMap.hitMapDirty = false;
+        legacyMap.hitMapDirty = !forView;
+        if (!forView) renderer.lastHitmapCopyTime = 0;
     }
 
     /**
-     * Draws terrain into the depth hitmap target. Called from
-     * `updateDepthHitmap`, which binds that target first.
+     * Draws terrain into the depth hitmap target from the installed
+     * camera. Called from `updateDepthHitmap`, which binds that target
+     * first.
      *
      * The pass initializes the camera, renderer, and legacy draw state
      * its own traversal needs. Colour is cleared with the target by
@@ -1286,23 +1296,20 @@ class Map {
         const renderer = this.renderer;
 
         this.initFrame();
-        renderer.initFrame(true);
+        renderer.initFrame();
         legacyMap.draw.initFrame();
 
         renderer.gpu.clearDepth();
         renderer.gpu.setState(legacyMap.draw.drawTileState);
 
-        this.withSelectionCamera(() => {
+        renderer.recordHitmapCamera();
 
-            renderer.recordHitmapCamera();
+        if (!this.overrides.drawEarth) return;
+        if (this.surfaceList().length === 0) return;
 
-            if (!this.overrides.drawEarth) return;
-            if (this.surfaceList().length === 0) return;
-
-            this.drawTerrain({
-                sink: new DepthTerrainSink(this),
-                doNotLoad: false,
-            });
+        this.drawTerrain({
+            sink: new DepthTerrainSink(this),
+            doNotLoad: false,
         });
     }
 
@@ -1408,7 +1415,7 @@ class Map {
         if (lod < 0) return null;
 
         const owner = refFrame.resolveSpatialDivisionNodes(
-            this.getSelectionPosition()!.getCoords()).find((entry) => {
+            this.selectionCamera.center).find((entry) => {
 
                 const partitioning = entry.node.partitioning;
                 return !(partitioning && typeof partitioning === 'object')
@@ -1454,11 +1461,11 @@ class Map {
 
         const legacyMap = this.map!;
 
-        this.initFrame();
-        this.renderer.initFrame(true);
-        legacyMap.draw.initFrame();
-
         this.withSelectionCamera(() => {
+
+            this.initFrame();
+            this.renderer.initFrame();
+            legacyMap.draw.initFrame();
 
             this.drawTerrain({ sink: store.sink, doNotLoad: true });
         });
@@ -1622,17 +1629,6 @@ class Map {
     overrides: Overrides = { ...defaultOverrides };
 
     /**
-     * Camera-state swapper for diagnostic freeze mode. `null` while no
-     * map is loaded and between loads. Created by
-     * `createMapFromStyle`. JS callers that still hold a `LegacyMap`
-     * reference access this through `legacyMap.outerMap.freeze`.
-     *
-     * See `FreezeCameraState` in
-     * `src/map/freeze-camera-state.ts`.
-     */
-    freeze: FreezeCameraState | null = null;
-
-    /**
      * The loaded map's current style, or `null` before a map has
      * loaded and between loads. Installed by `MapStyle.loadStyle`.
      *
@@ -1655,6 +1651,9 @@ class Map {
         legacyMap.outerMap = this;
         this.loadingMap_ = legacyMap;
 
+        // the style loader's objects read the camera when constructed
+        this.camera_ = new MapCamera(this);
+
         try {
 
             // load style
@@ -1672,7 +1671,6 @@ class Map {
                 !legacyMap.getNavigationSrs().isProjected();
 
             legacyMap.draw = new MapDraw(legacyMap);
-            this.freeze = new FreezeCameraState(legacyMap);
 
             this.map = legacyMap;
             this.loadingMap_ = null;
@@ -1681,6 +1679,7 @@ class Map {
 
             legacyMap.kill();
             this.loadingMap_ = null;
+            this.camera_ = null;
             this.style = null;
             this.rasterSources_.clear();
             this.terrainSources_.clear();
@@ -1691,6 +1690,33 @@ class Map {
     // -----------------------------------------------------------------
     // Private helpers
     // -----------------------------------------------------------------
+
+    /**
+     * Runs `callback` with `camera` installed in the renderer and the
+     * previously installed camera restored afterwards; a null camera
+     * runs the callback with no swap.
+     */
+    private withInstalledCamera<T>(
+        camera: MapCamera | null,
+        callback: () => T,
+    ): T {
+
+        if (!camera) return callback();
+
+        const renderer = this.renderer;
+        const installed = renderer.mapCamera;
+
+        renderer.installCamera(camera);
+
+        try {
+
+            return callback();
+
+        } finally {
+
+            renderer.installCamera(installed);
+        }
+    }
 
     /** Frame-loop entry: ticks, then schedules the next frame. */
     private onUpdate_(): void {
@@ -1751,7 +1777,9 @@ class Map {
 
         this.map.kill();
         this.map = null;
-        this.freeze = null;
+        this.camera_ = null;
+        this.selectionCamera_ = null;
+        this.lastDefinition_ = null;
         this.style = null;
         this.bus_.emit('map-unloaded', {});
     }
@@ -1759,7 +1787,7 @@ class Map {
     /** Loads a map from a style URL or parsed style object. */
     private async loadMapFromStyle(
         style: string | StyleSchema.StyleSpecification,
-        position?: PositionInput,
+        position?: Map.PositionInput,
     ): Promise<void> {
 
         let styleSpec: unknown = style;
@@ -1780,7 +1808,7 @@ class Map {
 
         const initialPosition = position ?? stylePosition;
 
-        if (initialPosition) this.map!.setPosition(initialPosition);
+        if (initialPosition) this.setPosition(initialPosition);
 
         // initialize ubos
         this.renderer.createBuffers();
@@ -2071,6 +2099,17 @@ class Map {
 
     private moving_ = false;
 
+    /** The camera, or null before a map is loaded and between loads. */
+    private camera_: MapCamera | null = null;
+
+    /** The frozen selection camera while freeze mode is active. */
+    private selectionCamera_: MapCamera | null = null;
+
+    /** The camera definition and terrain height the last tick's
+     * position events were computed against. */
+    private lastDefinition_: MapCamera.Definition | null = null;
+    private lastTerrainAltitude_ = 0;
+
     /**
      * The elevation store, or null before the reference frame is ready
      * and between map loads.
@@ -2261,8 +2300,8 @@ namespace Map {
         'map-unloaded': Record<string, never>;
         'map-update': Record<string, never>;
         'map-position-changed': {
-            position: number[];
-            'last-position': number[];
+            position: PositionInput;
+            'last-position': PositionInput;
         };
         'map-position-fixed-height-changed': {
             height: number;
@@ -2280,13 +2319,13 @@ namespace Map {
         'geo-feature-click': GeoFeatureEvent;
         'autorotate-changed': { autorotate: number };
         'fly-start': {
-            startPosition: unknown;
-            endPosition: unknown;
+            startPosition: CameraDefinition;
+            endPosition: CameraDefinition;
             options: unknown;
         };
-        'fly-final-phase': { position: unknown };
-        'fly-progress': { position: unknown; progress: number };
-        'fly-end': { position: unknown };
+        'fly-final-phase': { position: CameraDefinition };
+        'fly-progress': { position: CameraDefinition; progress: number };
+        'fly-end': { position: CameraDefinition };
         'loading-screen-hidden': Record<string, never>;
     };
 
@@ -2305,9 +2344,45 @@ namespace Map {
     // Types owned by other modules, forwarded to their canonical
     // source so this namespace is the single public entry point.
 
-    export type PositionInput = import('./types').PositionInput;
+    /**
+     * A camera position in the vts-geospatial ten-component form: view
+     * mode, x, y, height mode, height, yaw, pitch, roll, view extent,
+     * field of view.
+     */
+    export type PositionInput = positionCodecs.vts.Position;
+
+    export type CameraDefinition = MapCamera.Definition;
+    export type AltitudeRef = MapCamera.AltitudeRef;
+
+    /** Shaping options of a flight generated by `flyTo`. */
+    export type FlyToOptions = {
+
+        /** `direct` interpolates, `ballistic` arcs over the distance,
+         * `piha` (perceived-velocity invariant horizontal autopilot)
+         * flies at a steady perceived speed over the ground with the
+         * altitude following the velocity; `auto` picks `direct` or
+         * `ballistic` by distance. */
+        mode?: 'auto' | 'direct' | 'ballistic' | 'piha';
+
+        /** Perceived ground speed of a `piha` flight, as the fraction
+         * of the view that passes per second. */
+        pv?: number;
+
+        /** Ceiling of a ballistic arc, in metres. */
+        maxHeight?: number;
+        minDuration?: number;
+        maxDuration?: number;
+        samplePeriod?: number;
+        fade?: 'none' | 'in' | 'out' | 'inout';
+        fadePower?: number;
+        yawInterpolation?: 'shortest' | 'longest' | 'none';
+
+        /** Height of a ballistic arc above the higher end. */
+        height?: number;
+        speed?: number;
+    };
+
     export type ViewerConfig = import('../viewer-config').ViewerConfig;
-    export type HeightMode = import('./types').HeightMode;
     export type Lod = import('./types').Lod;
     export type VerticalExaggerationSpec = VerticalExaggeration.Spec;
 }

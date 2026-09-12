@@ -136,7 +136,12 @@ async function screenshotOne(url, outFile) {
   const page = await context.newPage();
 
   const consoleErrors = [];
-  page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+  page.on('console', m => {
+
+    // the dev server's reload client logs its socket events as errors
+    if (m.text().startsWith('[webpack-dev-server]')) return;
+    if (m.type() === 'error') consoleErrors.push(m.text());
+  });
   page.on('pageerror', e => consoleErrors.push(e.message));
 
   const networkErrors = await waitForIdle(context, page, url);

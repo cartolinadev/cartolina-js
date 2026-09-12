@@ -15,7 +15,7 @@ import RenderDraw from './draw';
 import RendererRMap from './rmap';
 
 import * as IlluminationMath from '../map/illumination';
-import MapPosition from '../map/position';
+import type MapCamera from '../map/camera';
 import { defaultOverrides, type Overrides } from '../map/overrides';
 import type * as viewerConfig from '../viewer-config';
 import type Map from '../map/map';
@@ -191,10 +191,12 @@ export class Renderer {
 
     dirty = true;
 
-    viewExtent = 1;
-
     gpu!: GpuDevice;
     camera!: Camera;
+
+    /** The map camera the renderer camera and its mirrors are set
+     * from; see `installCamera`. */
+    mapCamera!: MapCamera;
 
     drawTileMatrix = mat4.create();
     drawTileMatrix2 = mat4.create();
@@ -365,7 +367,6 @@ export class Renderer {
     distanceFactor = 1;
     tiltFactor = 1;
     localViewExtentFactor = 1;
-    cameraVector = [0,0,0];
     labelVector = [0,0,0];
     drawnGeodataTiles = 0;
     drawnGeodataTilesFactor = 0;
@@ -893,12 +894,10 @@ createBuffers() {
  * drawing. This method keeps the same data local to the renderer and updates
  * the frame UBO from the selection position used for terrain selection.
  *
- * @param underSelectionCamera Update the camera and frame buffers with
- *     the selection camera installed. Auxiliary passes that follow
- *     terrain selection pass true; the colour frame leaves the live
- *     camera in place.
+ * The pass draws from the installed camera: the view camera, unless the
+ * caller has swapped another in with `Map.withSelectionCamera`.
  */
-initFrame(underSelectionCamera = false): void {
+initFrame(): void {
 
     const map = this.map.legacyMap!;
     const config = map.config;
@@ -938,43 +937,43 @@ initFrame(underSelectionCamera = false): void {
     this.fmaxDist = Number.NEGATIVE_INFINITY;
     this.fminDist = Number.POSITIVE_INFINITY;
 
-    const updateFrameBuffers = () => {
-
-        map.camera.update();
-        this.syncCameraState();
-        this.updateIllumination(map.position);
-        this.updateBuffers(map.outerMap.getSelectionPosition()!);
-    };
-
-    if (underSelectionCamera) {
-
-        map.outerMap.withSelectionCamera(updateFrameBuffers);
-
-    } else {
-
-        updateFrameBuffers();
-    }
+    // re-installed so the renderer camera follows its current definition
+    this.installCamera(this.mapCamera);
+    this.updateIllumination(this.mapCamera);
+    this.updateBuffers(this.map.selectionCamera.viewExtent);
 }
 
 /**
- * Recompute renderer camera caches from the currently installed map camera.
- *
- * Freeze mode swaps legacy map and camera fields for scoped draw callbacks.
- * Calling this after a swap keeps renderer draw helpers aligned with the
- * active camera context without forcing another UBO upload.
+ * Sets the renderer camera and the draw helpers' camera mirrors from a
+ * map camera, without uploading the frame UBO. `Map.withSelectionCamera`
+ * swaps the selection camera in and the view camera back out with it.
+ */
+installCamera(camera: MapCamera): void {
+
+    const geometry = camera.geometry;
+
+    this.camera.setRotationMatrix(geometry.rotation as number[]);
+    this.camera.setViewHeight(camera.viewExtent);
+    this.camera.setPosition([0, 0, 0]);
+    this.camera.setParams(camera.fovy * 0.5, geometry.near, geometry.far);
+
+    this.mapCamera = camera;
+    this.syncCameraState();
+}
+
+/**
+ * Recompute renderer camera caches from the installed map camera.
  */
 syncCameraState(): void {
 
     const map = this.map.legacyMap!;
-    const camera = map.camera;
-    const position = map.position;
+    const camera = this.mapCamera;
+    const geometry = camera.geometry;
 
-    this.cameraPosition = camera.position;
-    this.cameraVector = camera.vector;
-    this.cameraOrientation = position.getOrientation();
-    this.cameraTiltFator =
-        Math.cos(math.radians(this.cameraOrientation[1]));
-    this.cameraViewExtent = position.getViewExtent();
+    this.cameraPosition = geometry.eye;
+    this.cameraOrientation = [camera.yaw, camera.pitch, camera.roll];
+    this.cameraTiltFator = Math.cos(math.radians(camera.pitch));
+    this.cameraViewExtent = camera.viewExtent;
     this.cameraViewExtent2 = Math.pow(
         2.0,
         Math.max(
@@ -985,38 +984,38 @@ syncCameraState(): void {
 
     if (map.getNavigationSrs().isProjected()) {
 
-        const yaw = math.radians(this.cameraOrientation[0]);
+        const yaw = math.radians(camera.yaw);
         this.labelVector = [-Math.sin(yaw), Math.cos(yaw), 0, 0, 0];
 
     } else {
 
-        const vector = camera.vector;
+        const vector = geometry.forward;
         this.labelVector = [vector[0], vector[1], vector[2], 0];
     }
 
     this.distanceFactor =
-        1 / Math.max(1, Math.log(camera.distance) / Math.log(1.04));
-    this.tiltFactor = Math.abs(this.cameraOrientation[1] / -90);
+        1 / Math.max(1, Math.log(geometry.distance) / Math.log(1.04));
+    this.tiltFactor = Math.abs(camera.pitch / -90);
     this.localViewExtentFactor =
-        2 * Math.tan(math.radians(position.getFov() * 0.5));
+        2 * Math.tan(math.radians(camera.fovy * 0.5));
 }
 
 /**
- * Update the contents of the uboFrame and uboAtm uniform buffer objects based
- * on current position and view configuration.
+ * Update the contents of the uboFrame and uboAtm uniform buffer objects
+ * from the installed map camera.
  *
- * @param position map position or view extent used for scale-dependent
- *   vertical exaggeration
+ * @param viewExtent the view extent scale-dependent vertical
+ *   exaggeration follows; the selection camera's
  */
 
-updateBuffers(
-    position: MapPosition | number = this.map.legacyMap!.outerMap.getNavigationPosition()!
-) {
+updateBuffers(viewExtent: number) {
 
     let renderFlags: Renderer.RenderFlags = Renderer.RenderFlags.FlagNone;
 
     // map
     let map = this.map.legacyMap!;
+    const camera = this.mapCamera;
+    const geometry = camera.geometry;
 
     // one backing buffer, two typed views.
     const buf = new ArrayBuffer(UboFrameSize);
@@ -1030,7 +1029,7 @@ updateBuffers(
     data.projection = this.camera.getProjectionFMatrix();
 
     // obtain the data: body params and vertical exaggeration
-    let se = this.map.verticalExaggeration.vaParams(position);
+    let se = this.map.verticalExaggeration.vaParams(viewExtent);
 
     data.bodyParams =
         [this.map.bodyMajorAxis, this.map.bodyMajorToMinor, 0, 0];
@@ -1087,8 +1086,8 @@ updateBuffers(
     }
 
     // physicalEyePos, eyeToCenter
-    data.physicalEyePos = map.camera.position;
-    data.eyeToCenter =  [map.position.getViewDistance()];
+    data.physicalEyePos = geometry.eye;
+    data.eyeToCenter =  [camera.viewDistance];
 
     // obtain the data: render flags
     // debug fields override config defaults (undefined = use config);
@@ -1122,8 +1121,8 @@ updateBuffers(
     ];
 
     // virtualEeye, virtualEyeToCenter
-    const center_ = map.camera.getCenter();
-    const eye_ = map.camera.position;
+    const center_ = geometry.center;
+    const eye_ = geometry.eye;
 
     let centerToEyeV = vec3.create();
     vec3.subtract(eye_, center_, centerToEyeV);
@@ -1131,13 +1130,13 @@ updateBuffers(
     // we set the viewPosFactor to virtual FOV 60 degrees
     // the virtual eye distance corresponds to vertical extent
     // TODO: make this configurable
-    let viewPosFactor = map.position.getViewExtent()
-        / map.position.getViewDistance();
+    let viewPosFactor = camera.viewExtent / camera.viewDistance;
 
     vec3.scale(centerToEyeV, viewPosFactor);
     let virtualEye = vec3.create();
     vec3.add(center_, centerToEyeV, virtualEye);
-    vec3.subtract(virtualEye, map.camera.position); // physical space -> renderer world space
+    // physical space -> renderer world space
+    vec3.subtract(virtualEye, geometry.eye);
 
     data.virtualEye = virtualEye;
     data.virtualEyeToCenter = [vec3.length(centerToEyeV)];
@@ -1205,7 +1204,7 @@ updateBuffers(
 
         this.map.legacyMap!.atmosphere.updateBuffers(
             eyePos,
-            map.position.getViewDistance(),
+            camera.viewDistance,
             view2ecef as math.mat4);
     }
 
@@ -1228,21 +1227,19 @@ private calcEcefCamParams(): [math.mat4, math.mat4, math.vec3] {
     // as noted elsewhere, the renderer world coordinates are not
     // true physical world coordinates - they are translated relative to
     // camera center to avoid quantization errors. Hence this.
-    let view2ecef = mat4.translate(mat4.identity(mat4.create()),
-                                       this.map.legacyMap!.camera.position);
+    const eye = this.mapCamera.geometry.eye;
+
+    let view2ecef = mat4.translate(mat4.identity(mat4.create()), eye);
     let clip2ecef = [...view2ecef];
 
     mat4.multiply(view2ecef, this.camera.modelviewinverse);
     mat4.multiply(clip2ecef, this.camera.mvpinverse);
 
-    return [
-        view2ecef as math.mat4,
-        clip2ecef as math.mat4,
-        this.map.legacyMap!.camera.position as math.vec3];
+    return [view2ecef as math.mat4, clip2ecef as math.mat4, eye];
 }
 
 
-updateIllumination(position: MapPosition) {
+updateIllumination(orientation: MapCamera.Orientation) {
 
     if (!this.illumination) return;
 
@@ -1251,13 +1248,13 @@ updateIllumination(position: MapPosition) {
     case 'tracking':
         // vectorVC is initialized once in setIllumination().
         this.illumination.vectorNED = IlluminationMath.lned2ned(
-            this.illumination.authoredVector, position);
+            this.illumination.authoredVector, orientation);
         break;
 
     case 'geographic':
         // vectorNED is initialized once in setIllumination().
         this.illumination.vectorVC = IlluminationMath.ned2vc(
-            this.illumination.authoredVector, position);
+            this.illumination.authoredVector, orientation);
         break;
     }
 }
@@ -1466,10 +1463,9 @@ setIllumination(definition: Renderer.IlluminationDef) {
         this.illumination.vectorNED = [...this.illumination.authoredVector];
     }
 
-    if (this.map.legacyMap?.position) {
-
-        this.updateIllumination(this.map.legacyMap!.position);
-    }
+    // a style still loading has no camera yet; the first frame derives
+    // the illumination from it
+    if (this.map.map) this.updateIllumination(this.map.camera);
 
     this.map.legacyMap?.markDirty();
 
@@ -1628,33 +1624,31 @@ get seCounter(): number {
 }
 
 /** @deprecated Use `VerticalExaggeration.vaParams` instead. */
-getSuperElevation(position: MapPosition | number) {
+getSuperElevation(viewExtent: number) {
 
-    return this.map.verticalExaggeration.vaParams(position);
+    return this.map.verticalExaggeration.vaParams(viewExtent);
 }
 
 /** @deprecated Use `VerticalExaggeration.apply` instead. */
-getSuperElevatedHeight(height: number, position: MapPosition | number) {
+getSuperElevatedHeight(height: number, viewExtent: number) {
 
-    return this.map.verticalExaggeration.apply(height, position);
+    return this.map.verticalExaggeration.apply(height, viewExtent);
 }
 
 /** @deprecated Use `VerticalExaggeration.unapply` instead. */
-getUnsuperElevatedHeight(height: number, position: MapPosition | number) {
+getUnsuperElevatedHeight(height: number, viewExtent: number) {
 
-    return this.map.verticalExaggeration.unapply(height, position);
+    return this.map.verticalExaggeration.unapply(height, viewExtent);
 }
 
 
 /** @deprecated Use `VerticalExaggeration.applyPhys` instead. */
-transformPointBySE(
-    pos: math.vec3,
-    position: MapPosition | number,
-) {
-    if (arguments.length !== 2)
-        throw new Error('function now requires current position');
+transformPointBySE(pos: math.vec3, viewExtent: number) {
 
-    return this.map.verticalExaggeration.applyPhys(pos, position);
+    if (arguments.length !== 2)
+        throw new Error('function now requires the view extent');
+
+    return this.map.verticalExaggeration.applyPhys(pos, viewExtent);
 };
 
 
@@ -1666,17 +1660,15 @@ transformPointBySE(
  *
  * @deprecated Use `VerticalExaggeration.applyPhys2` instead.
  */
-transformPointBySE2(
-    pos: number[],
-    position: MapPosition | number,
-) {
+transformPointBySE2(pos: number[], viewExtent: number) {
+
     if (arguments.length !== 2)
-        throw new Error('function now requires current position');
+        throw new Error('function now requires the view extent');
 
     // the label point carries more than a position; only its first
     // three components are one
     const moved = this.map.verticalExaggeration.applyPhys2(
-        pos as math.vec3, position);
+        pos as math.vec3, viewExtent);
 
     const result = pos.slice();
 
@@ -1911,7 +1903,7 @@ hitTest(
  */
 recordHitmapCamera(): void {
 
-    const position = this.cameraPosition;
+    const position = this.mapCamera.geometry.eye;
 
     this.hitmapCamera = {
         position: [position[0], position[1], position[2]],
@@ -1981,15 +1973,21 @@ collectHitmap() {
  * one-shot queries, not per-frame render work.
  *
  * @param stride pixel step used while scanning the hitmap
+ * @param fromFramebuffer read the framebuffer just drawn instead of the
+ *   copied buffer, which trails it
  * @returns farthest finite depth, or null when no surface was hit
  */
-getMaxFiniteDepth(stride: number = 3): number | null {
+getMaxFiniteDepth(
+    stride: number = 3,
+    fromFramebuffer = false,
+): number | null {
 
     const hitmapTexture = this.hitmapTexture;
     if (!hitmapTexture) return null;
 
-    const pixels = this.hitmapData ?? hitmapTexture.readFramebufferPixels(
-        0, 0, this.hitmapSize, this.hitmapSize);
+    const pixels = (!fromFramebuffer && this.hitmapData)
+        || hitmapTexture.readFramebufferPixels(
+            0, 0, this.hitmapSize, this.hitmapSize);
     const step = Math.max(1, Math.floor(stride));
     const view = new DataView(
         pixels.buffer,

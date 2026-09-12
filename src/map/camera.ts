@@ -1,0 +1,741 @@
+/*
+ * camera.ts - the map camera: its definition, the terrain under it, and
+ * the physical geometry derived from both
+ */
+
+import * as math from '../utils/math';
+import { vec3 } from '../utils/matrix';
+import * as illumination from './illumination';
+import type Map from './map';
+import type LegacyMap from './legacy-map';
+
+
+/**
+ * The camera of a map, owned by `Map` as `map.camera`.
+ *
+ * The definition is what a position encodes: a center in the navigation
+ * SRS, an altitude with the reference it is measured from, the three
+ * Euler angles of the optical axis, the vertical view extent at the
+ * center, and the vertical field of view. `set` is the one writer; the
+ * operations `pan`, `rotate`, `setAltitudeRef` and `constrain` go
+ * through it.
+ *
+ * `geometry` is the physical-SRS derivation of the definition and the
+ * terrain height under the center: eye, camera axes, distances, near and
+ * far planes, and the world-to-view rotation. It is cached and rebuilt on
+ * first read after anything it depends on changes: the definition, an
+ * accepted terrain height, or vertical exaggeration.
+ *
+ * The terrain height under the center is sampled by `update`, once per
+ * map tick. A camera obtained from `clone` keeps the heights it was
+ * cloned with and is never updated; freeze mode holds one as the
+ * selection camera.
+ */
+class MapCamera {
+
+    /** @param map the map that owns the camera */
+    constructor(map: Map) {
+
+        this.map_ = map;
+    }
+
+    // -----------------------------------------------------------------
+    // Definition
+    // -----------------------------------------------------------------
+
+    /**
+     * Replaces the given parts of the definition. Pitch is clamped to
+     * the vertical, yaw and roll are wrapped, and the geometry is
+     * rebuilt on its next read.
+     */
+    set(definition: Partial<MapCamera.Definition>): this {
+
+        const current = this.definition_;
+
+        this.definition_ = {
+            center: definition.center
+                ? [definition.center[0], definition.center[1]]
+                : current.center,
+            altitude: definition.altitude ?? current.altitude,
+            altitudeRef: definition.altitudeRef ?? current.altitudeRef,
+            yaw: (definition.yaw ?? current.yaw) % 360,
+            pitch: math.clamp(definition.pitch ?? current.pitch, -90, 90),
+            roll: (definition.roll ?? current.roll) % 360,
+            viewExtent: definition.viewExtent ?? current.viewExtent,
+            fovy: definition.fovy ?? current.fovy,
+        };
+
+        this.invalidate();
+        this.legacyMap().markDirty();
+        return this;
+    }
+
+    /** A copy of the definition. */
+    get definition(): MapCamera.Definition {
+
+        const current = this.definition_;
+
+        return {
+            ...current,
+            center: [current.center[0], current.center[1]],
+        };
+    }
+
+    /** Center in the navigation SRS. */
+    get center(): readonly [number, number] {
+
+        return this.definition_.center;
+    }
+
+    /** Altitude of the center, measured from `altitudeRef`. */
+    get altitude(): number {
+
+        return this.definition_.altitude;
+    }
+
+    /** What the altitude is measured from. */
+    get altitudeRef(): MapCamera.AltitudeRef {
+
+        return this.definition_.altitudeRef;
+    }
+
+    /** Heading of the optical axis in degrees, clockwise from north. */
+    get yaw(): number {
+
+        return this.definition_.yaw;
+    }
+
+    /**
+     * Elevation of the optical axis in degrees: -90 looks straight down,
+     * 0 at the horizon.
+     */
+    get pitch(): number {
+
+        return this.definition_.pitch;
+    }
+
+    /**
+     * Rotation about the optical axis in degrees; positive turns the
+     * screen's up direction toward its right.
+     */
+    get roll(): number {
+
+        return this.definition_.roll;
+    }
+
+    /** Vertical extent of the view at the center, in metres. */
+    get viewExtent(): number {
+
+        return this.definition_.viewExtent;
+    }
+
+    /** Vertical field of view in degrees. */
+    get fovy(): number {
+
+        return this.definition_.fovy;
+    }
+
+    /** Distance from the eye to the center that shows `viewExtent`. */
+    get viewDistance(): number {
+
+        return this.definition_.viewExtent * 0.5
+            / Math.tan(math.radians(this.definition_.fovy * 0.5));
+    }
+
+    /**
+     * Whether a definition describes this camera within the tolerances
+     * a position round trip keeps.
+     */
+    equals(definition: MapCamera.Definition): boolean {
+
+        const current = this.definition_;
+
+        return current.altitudeRef === definition.altitudeRef
+            && math.isEqual(current.center[0], definition.center[0], 1e-7)
+            && math.isEqual(current.center[1], definition.center[1], 1e-7)
+            && math.isEqual(current.altitude, definition.altitude, 1e-3)
+            && math.isEqual(current.yaw, definition.yaw, 1e-3)
+            && math.isEqual(current.pitch, definition.pitch, 1e-3)
+            && math.isEqual(current.roll, definition.roll, 1e-3)
+            && math.isEqual(current.viewExtent, definition.viewExtent, 1e-3)
+            && math.isEqual(current.fovy, definition.fovy, 1e-3);
+    }
+
+    /**
+     * The definition with its altitude measured from another reference,
+     * so the camera stays where it is. Uses the terrain height under the
+     * center accepted so far.
+     */
+    withAltitudeRef(altitudeRef: MapCamera.AltitudeRef): MapCamera.Definition {
+
+        const definition = this.definition;
+        if (definition.altitudeRef === altitudeRef) return definition;
+
+        const terrain = this.terrainAltitude_;
+
+        definition.altitude += altitudeRef === 'datum' ? terrain : -terrain;
+        definition.altitudeRef = altitudeRef;
+        return definition;
+    }
+
+    /** Changes the altitude reference without moving the camera. */
+    setAltitudeRef(altitudeRef: MapCamera.AltitudeRef): this {
+
+        return this.set(this.withAltitudeRef(altitudeRef));
+    }
+
+    /**
+     * Moves the center horizontally; the altitude and its reference stay.
+     *
+     * @param azimuth direction of travel in degrees, clockwise from north
+     * @param distance distance in metres along the ellipsoid geodesic,
+     *   or in the projection plane on a projected frame
+     * @param yawCorrection whether the yaw is corrected by the
+     *   geodesic's change of azimuth, keeping the heading relative to
+     *   the path; otherwise the yaw stays a fixed compass heading
+     */
+    pan(azimuth: number, distance: number, yawCorrection = true): this {
+
+        const [x, y] = this.definition_.center;
+
+        if (!this.legacyMap().isGeocent) {
+
+            const direction = math.radians(azimuth);
+
+            return this.set({
+                center: [x - Math.sin(direction) * distance,
+                    y + Math.cos(direction) * distance],
+            });
+        }
+
+        // the library's own typing omits the destination fields
+        const path = this.geodesic().Direct(y, x, azimuth, distance);
+
+        return this.set({
+            center: [path.lon2!, path.lat2!],
+            yaw: yawCorrection
+                ? this.definition_.yaw - (path.azi1 - path.azi2!)
+                : this.definition_.yaw,
+        });
+    }
+
+    /** Turns the camera by the given angle deltas in degrees. */
+    rotate(yaw: number, pitch: number, roll: number): this {
+
+        const current = this.definition_;
+
+        return this.set({
+            yaw: current.yaw + yaw,
+            pitch: current.pitch + pitch,
+            roll: current.roll + roll,
+        });
+    }
+
+    /**
+     * Keeps the camera within the given limits: the view extent inside
+     * its range, the tilt within what the distance to the horizon
+     * allows, and the eye clear of the terrain under it.
+     *
+     * The clearance rule samples the terrain along the segment from the
+     * center to the eye's footprint. Each sample is the footprint of the
+     * eye at one pitch between straight down and the current one, so the
+     * least steep sampled pitch whose eye clears the terrain by the
+     * required distance is the answer, interpolated between neighbouring
+     * samples. Samples the terrain cannot answer for skip the rule.
+     */
+    constrain(limits: MapCamera.Limits): this {
+
+        const current = this.definition_;
+
+        // view extent
+        const viewExtent = math.clamp(current.viewExtent,
+            limits.minViewExtent, limits.maxViewExtent);
+
+        this.set({ viewExtent });
+
+        const viewDistance = this.viewDistance;
+        const halfFovy = math.radians(current.fovy * 0.5);
+        const srsInfo = this.legacyMap().getNavigationSrs().getSrsInfo();
+        const bodyRadius = srsInfo['a'] as number | undefined;
+
+        if (!bodyRadius) return this;
+
+        // the tilt allowed far from the planet: at the horizon angle of
+        // the current distance the view straightens toward nadir
+        const horizon = Math.asin(bodyRadius / (viewDistance + bodyRadius));
+        let factor = Math.tan(halfFovy) / Math.tan(horizon);
+
+        const [thresholdMin, thresholdMax] = limits.tiltConstrainThreshold;
+        let maxTilt = 20;
+
+        if (thresholdMin < thresholdMax) {
+
+            factor = math.clamp(factor, thresholdMin, thresholdMax);
+            factor = (factor - thresholdMin) / (thresholdMax - thresholdMin);
+            maxTilt = 20 + (-90 - 20) * factor;
+        }
+
+        this.set({ pitch: math.clamp(current.pitch, -90, maxTilt) });
+
+        // the clearance the eye must keep above the terrain under it:
+        // half the closest view distance, or three degrees of the
+        // current one, whichever is larger
+        const closestDistance = limits.minViewExtent * 0.5
+            / Math.tan(halfFovy) * 0.5;
+        const clearance = Math.max(closestDistance,
+            viewDistance * Math.tan(math.radians(3)));
+
+        const samples = this.sampleClearance(SampleCount);
+        if (!samples) return this;
+
+        // the current pitch clears the terrain
+        if (samples[SampleCount].clearance >= clearance) return this;
+
+        // find the least steep sampled pitch that does, and interpolate
+        // toward the next one
+        for (let index = SampleCount - 1; index >= 0; index--) {
+
+            const steeper = samples[index];
+            if (steeper.clearance < clearance) continue;
+
+            const shallower = samples[index + 1];
+            const span = steeper.clearance - shallower.clearance;
+            const fraction = span > 0
+                ? (steeper.clearance - clearance) / span : 0;
+
+            return this.set({
+                pitch: steeper.pitch
+                    + (shallower.pitch - steeper.pitch) * fraction,
+            });
+        }
+
+        return this.set({ pitch: samples[0].pitch });
+    }
+
+    /** A still copy of the camera: its definition and terrain heights. */
+    clone(): MapCamera {
+
+        const copy = new MapCamera(this.map_);
+
+        copy.definition_ = this.definition;
+        copy.terrainAltitude_ = this.terrainAltitude_;
+        return copy;
+    }
+
+    // -----------------------------------------------------------------
+    // Terrain
+    // -----------------------------------------------------------------
+
+    /** The accepted terrain height under the center, measured from the
+     * `datum` reference of `AltitudeRef`. */
+    get terrainAltitude(): number {
+
+        return this.terrainAltitude_;
+    }
+
+    /**
+     * Samples the terrain height under the center and accepts it. Called
+     * once per map tick before the frame is drawn; a changed height
+     * marks the map dirty.
+     */
+    update(): void {
+
+        const stats = this.legacyMap().stats;
+        const sample = this.sampleTerrain(this.definition_.center, true);
+
+        stats.heightTerrain = sample[0];
+        stats.heightDelta = this.definition_.altitude;
+
+        if (sample[0] === this.terrainAltitude_) return;
+
+        this.terrainAltitude_ = sample[0];
+        this.invalidate();
+        this.legacyMap().markDirty();
+    }
+
+    // -----------------------------------------------------------------
+    // Geometry
+    // -----------------------------------------------------------------
+
+    /**
+     * The physical-SRS geometry of the view. Cached; a read after a
+     * change to the definition, the accepted terrain height, or vertical
+     * exaggeration derives it again.
+     */
+    get geometry(): MapCamera.Geometry {
+
+        // the exaggeration configuration is the one input the camera
+        // does not own; its version stamps the cache
+        const exaggeration = this.map_.verticalExaggeration;
+
+        if (!this.geometry_
+                || this.geometryExaggeration_ !== exaggeration.counter) {
+
+            this.geometryExaggeration_ = exaggeration.counter;
+            this.geometry_ = Object.freeze(this.derive());
+        }
+
+        return this.geometry_;
+    }
+
+    // -----------------------------------------------------------------
+    // Private
+    // -----------------------------------------------------------------
+
+    /** Forgets the cached geometry. */
+    private invalidate(): void {
+
+        this.geometry_ = null;
+    }
+
+    /**
+     * Derives the geometry from the definition, the accepted terrain
+     * height, and vertical exaggeration at the selection camera's view
+     * extent, the scale terrain is exaggerated at.
+     */
+    private derive(): MapCamera.Geometry {
+
+        const definition = this.definition_;
+        const legacyMap = this.legacyMap();
+        const exaggerationExtent = this.map_.selectionCamera.viewExtent;
+        const projected = !legacyMap.isGeocent;
+        const terrain = this.terrainAltitude_;
+
+        // altitude of the center from the datum, exaggerated as terrain is
+        const altitude = definition.altitude
+            + (definition.altitudeRef === 'terrain' ? terrain : 0);
+        const exaggerated = this.map_.verticalExaggeration.apply(
+            altitude, exaggerationExtent);
+
+        const center = legacyMap.convert.convertCoords(
+            [definition.center[0], definition.center[1], exaggerated],
+            'navigation', 'physical') as math.vec3;
+
+        // camera axes in the NED frame at the center: in lNED they are
+        // the unit axes, forward N, right E and up -D
+        const orientation = {
+            yaw: definition.yaw,
+            pitch: definition.pitch,
+            roll: definition.roll,
+        };
+
+        const forwardNed = illumination.lned2ned([1, 0, 0], orientation);
+        const rightNed = illumination.lned2ned([0, 1, 0], orientation);
+        const upNed = illumination.lned2ned([0, 0, -1], orientation);
+
+        // the same axes in the physical SRS
+        let forward: math.vec3, right: math.vec3, up: math.vec3;
+
+        if (projected) {
+
+            forward = nedToProjected(forwardNed);
+            right = nedToProjected(rightNed);
+            up = nedToProjected(upNed);
+
+        } else {
+
+            const [longitude, latitude] = definition.center;
+            forward = illumination.ned2ecef(forwardNed, longitude, latitude);
+            right = illumination.ned2ecef(rightNed, longitude, latitude);
+            up = illumination.ned2ecef(upNed, longitude, latitude);
+        }
+
+        // the eye sits behind the center along the optical axis
+        const viewDistance = this.viewDistance;
+        const eye = axpby(1, center, -viewDistance, forward);
+
+        const eyeAltitude = exaggerated
+            + viewDistance * Math.sin(-math.radians(definition.pitch));
+        const heightAboveTerrain = eyeAltitude - terrain;
+        const distance = Math.max(heightAboveTerrain, viewDistance);
+
+        // near and far planes scale with how far the eye is from the
+        // terrain and from the center
+        let factor = Math.max(eyeAltitude, distance) / 600000;
+        const near = Math.max(NearPlane, NearPlane * factor * 20);
+        factor = Math.max(1, factor);
+        const far = 600000 * factor * 10 * 2;
+
+        // world-to-view rotation: view x is right, y is up, z is back
+        const rotation = [
+            right[0], up[0], -forward[0], 0,
+            right[1], up[1], -forward[1], 0,
+            right[2], up[2], -forward[2], 0,
+            0, 0, 0, 1,
+        ] as math.mat4;
+
+        const eyeNavigation = legacyMap.convert.convertCoords(
+            eye, 'physical', 'navigation') as math.vec3;
+
+        return {
+            eye,
+            center,
+            forward,
+            right,
+            up,
+            rotation,
+            eyeXY: [eyeNavigation[0], eyeNavigation[1]],
+            heightAboveTerrain,
+            distance: math.clamp(distance, 0.1, far),
+            near,
+            far,
+            eyeDistance: vec3.length(eye),
+            eyeNormal: vec3.normalize(eye, [0, 0, 0]),
+        };
+    }
+
+    /**
+     * The terrain height at a navigation-SRS position at the resolution
+     * the view extent asks for.
+     *
+     * @returns geodetic height, whether it is precise, and whether the terrain
+     *   could answer conclusively
+     */
+    private sampleTerrain(
+        xy: readonly [number, number],
+        storeStats = false,
+    ): [number, boolean, boolean] {
+
+        const legacyMap = this.legacyMap();
+        const measure = legacyMap.measure;
+
+        const lod = measure.getOptimalHeightLod(xy,
+            this.definition_.viewExtent,
+            legacyMap.config.mapNavSamplesPerViewExtent);
+
+        return measure.getSurfaceHeight(xy, lod, storeStats);
+    }
+
+    /**
+     * The eye's clearance above the terrain at `count + 1` pitches from
+     * straight down to the current pitch. Sample `index` is the eye's
+     * footprint at the fraction `index / count` of its horizontal offset
+     * from the center, and the pitch that puts it there.
+     *
+     * @returns the samples, or null when the terrain could not answer
+     *   for one of them
+     */
+    private sampleClearance(count: number): MapCamera.ClearanceSample[] | null {
+
+        const definition = this.definition_;
+        const geometry = this.geometry;
+        const legacyMap = this.legacyMap();
+        const range = legacyMap.referenceFrame!.getGlobalHeightRange();
+
+        const pitch = math.radians(definition.pitch);
+        const viewDistance = this.viewDistance;
+        const centerAltitude = definition.altitude
+            + (definition.altitudeRef === 'terrain'
+                ? this.terrainAltitude_ : 0);
+
+        const samples: MapCamera.ClearanceSample[] = [];
+
+        for (let index = 0; index <= count; index++) {
+
+            const fraction = index / count;
+
+            // the footprint lies on the chord from the center to the eye
+            const point = axpby(1 - fraction, geometry.center,
+                fraction, geometry.eye);
+            const navigation = legacyMap.convert.convertCoords(
+                point, 'physical', 'navigation') as math.vec3;
+
+            const sample = this.sampleTerrain([navigation[0], navigation[1]]);
+            const terrain = sample[0];
+
+            if (!sample[2]) return null;
+            if (terrain < range[0] || terrain > range[1]) return null;
+
+            // the current pitch itself for the last sample; the pitch
+            // whose footprint is at this fraction of the offset otherwise
+            const samplePitch = index === count
+                ? pitch : -Math.acos(fraction * Math.cos(pitch));
+            const eyeAltitude = centerAltitude
+                + viewDistance * Math.sin(-samplePitch);
+
+            samples.push({
+                pitch: math.degrees(samplePitch),
+                clearance: eyeAltitude - terrain,
+            });
+        }
+
+        return samples;
+    }
+
+    /** The geodesic of the navigation ellipsoid, created on first use. */
+    private geodesic(): MapCamera.Geodesic {
+
+        if (!this.geodesic_)
+            this.geodesic_ = this.legacyMap().measure.getGeodesic();
+
+        return this.geodesic_;
+    }
+
+    /** The map's legacy half. Read fresh on every call rather than
+     * captured at construction, since the camera is constructed before
+     * the style finishes loading and legacy map object it wraps exists. */
+    private legacyMap(): LegacyMap {
+
+        return this.map_.getMap()!;
+    }
+
+    private readonly map_: Map;
+
+    private definition_: MapCamera.Definition = {
+        center: [0, 0],
+        altitude: 0,
+        altitudeRef: 'datum',
+        yaw: 0,
+        pitch: -90,
+        roll: 0,
+        viewExtent: 900,
+        fovy: 45,
+    };
+
+    private terrainAltitude_ = 0;
+
+    private geometry_: MapCamera.Geometry | null = null;
+    private geometryExaggeration_ = -1;
+    private geodesic_: MapCamera.Geodesic | null = null;
+}
+
+
+/** Number of intervals the clearance rule samples between the center
+ * and the eye's footprint. */
+const SampleCount = 8;
+
+/** Nearest allowed near plane, in metres. */
+const NearPlane = 2;
+
+
+/**
+ * Convert a NED vector into the physical SRS of a projected map, whose
+ * axes point east, north and up.
+ */
+function nedToProjected(arg: math.vec3): math.vec3 {
+    return [arg[1], arg[0], -arg[2]];
+}
+
+
+/** `a * x + b * y` for three-component vectors. */
+function axpby(
+    a: number, x: ArrayLike<number>, b: number, y: ArrayLike<number>,
+): math.vec3 {
+
+    return [a * x[0] + b * y[0], a * x[1] + b * y[1], a * x[2] + b * y[2]];
+}
+
+
+namespace MapCamera {
+
+    /**
+     * What an altitude is measured from. `datum` is the ellipsoid of
+     * the navigation SRS on a geocentric frame, so the altitude is the
+     * geodetic (ellipsoidal) height; on a projected frame it is the
+     * navigation SRS's Z axis. It is never a geoid. `terrain` is the
+     * terrain height under the center, itself datum-referenced.
+     */
+    export type AltitudeRef = 'datum' | 'terrain';
+
+    /** The values that define the camera; what a position encodes. */
+    export type Definition = {
+        center: readonly [number, number];
+        altitude: number;
+        altitudeRef: AltitudeRef;
+        yaw: number;
+        pitch: number;
+        roll: number;
+        viewExtent: number;
+        fovy: number;
+    };
+
+    /** The three angles of the optical axis, in degrees. */
+    export type Orientation = {
+        readonly yaw: number;
+        readonly pitch: number;
+        readonly roll: number;
+    };
+
+    /** The physical-SRS derivation of the definition. */
+    export type Geometry = Readonly<{
+
+        /** Eye position. */
+        eye: math.vec3;
+
+        /** The point looked at. */
+        center: math.vec3;
+
+        /** Unit optical axis, from the eye toward the center. */
+        forward: math.vec3;
+
+        /** Unit screen-right axis. */
+        right: math.vec3;
+
+        /** Unit screen-up axis. */
+        up: math.vec3;
+
+        /** World-to-view rotation, with the eye at the origin. */
+        rotation: math.mat4;
+
+        /** The eye in the navigation SRS, without its height. */
+        eyeXY: readonly [number, number];
+
+        /** Eye altitude above the terrain height under the center. */
+        heightAboveTerrain: number;
+
+        /** Eye distance used for tile selection: the larger of the
+         * height above terrain and the view distance. */
+        distance: number;
+
+        /** Near plane distance. */
+        near: number;
+
+        /** Far plane distance. */
+        far: number;
+
+        /** Distance of the eye from the physical origin. */
+        eyeDistance: number;
+
+        /** Unit direction of the eye from the physical origin. */
+        eyeNormal: math.vec3;
+    }>;
+
+    /** Limits `constrain` keeps the camera within. */
+    export type Limits = {
+        minViewExtent: number;
+        maxViewExtent: number;
+
+        /** The band of view-to-horizon ratios over which the allowed
+         * tilt narrows from 20 degrees above the horizon to nadir. */
+        tiltConstrainThreshold: readonly [number, number];
+    };
+
+    /** One sample of the clearance rule in `constrain`. */
+    export type ClearanceSample = {
+        pitch: number;
+        clearance: number;
+    };
+
+    /**
+     * The GeographicLib geodesic the pan operation moves along. The
+     * result shape follows the library's typing, which declares the
+     * start of the path and leaves out the destination it also returns.
+     */
+    export type Geodesic = {
+        Direct(
+            lat1: number, lon1: number, azi1: number, s12: number,
+        ): {
+            lat1: number;
+            lon1: number;
+            azi1: number;
+            s12: number;
+            a12: number;
+            lat2?: number;
+            lon2?: number;
+            azi2?: number;
+        };
+    };
+}
+
+
+export default MapCamera;

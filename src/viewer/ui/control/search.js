@@ -184,7 +184,7 @@ UIControlSearch.prototype.onSelectItem = function(index) {
     }
     
     //sort list with polygons
-    var pos = map.getPosition();
+    var camera = map.outerMap.camera;
     var refFrame = map.getReferenceFrame();
     var navigationSrsId = refFrame['navigationSrs'];
     var navigationSrs = map.getSrsInfo(navigationSrsId);
@@ -194,21 +194,15 @@ UIControlSearch.prototype.onSelectItem = function(index) {
     var srs = this.browser.config.controlSearchSrs || this.coordsSrs;
     srs = this.solveSRS(srs);
 
-    var coords = proj4(navigationSrs['srsDef'], srs, pos.getCoords());
-
-    pos = map.convertPositionHeightMode(pos, "float", true);
-
     var item = this.data[index];
     if (item) {
         var coords = [item['lon'], item['lat']];
-        
-        //conver coords from location srs to map navigation srs         
+
+        //conver coords from location srs to map navigation srs
         coords = proj4(srs, navigationSrs['srsDef'], coords);
         coords[2] = 0;
 
-        pos.setCoords(coords);
-
-        var viewExtent = 6667;                
+        var viewExtent = 6667;
 
         if (item.bbox) {
             var lat1 = parseFloat(item.bbox[0]);
@@ -269,31 +263,36 @@ UIControlSearch.prototype.onSelectItem = function(index) {
             }
         }
         
-        pos.setViewExtent(viewExtent);                
-
-        var orientation = [0,-60,0];
+        var pitch = -60;
 
         //reduce tilt when you are far off the planet
-        if (pos.getViewMode() == 'obj') {
-            if (navigationSrs['a']) {
-                var distance = (pos.getViewExtent()*0.5) / Math.tan(math.radians(pos.getFov()*0.5));
-                var factor = Math.min(distance / (navigationSrs['a']*0.5), 1.0);
-                var maxTilt = 20 + ((-90) - 20) * factor; 
-                var minTilt = -90; 
-                
-                if (orientation[1] > maxTilt) {
-                    orientation[1] = maxTilt;
-                }
-        
-                if (orientation[1] < minTilt) {
-                    orientation[1] = minTilt;
-                }
+        if (navigationSrs['a']) {
+            var distance = (viewExtent*0.5)
+                / Math.tan(math.radians(camera.fovy*0.5));
+            var factor = Math.min(distance / (navigationSrs['a']*0.5), 1.0);
+            var maxTilt = 20 + ((-90) - 20) * factor;
+            var minTilt = -90;
+
+            if (pitch > maxTilt) {
+                pitch = maxTilt;
+            }
+
+            if (pitch < minTilt) {
+                pitch = minTilt;
             }
         }
 
-        pos.setOrientation(orientation);
-        map.setPosition(pos);
-        
+        // the found place at ground level, looked at from the north
+        camera.set({
+            center: [coords[0], coords[1]],
+            altitude: 0,
+            altitudeRef: 'terrain',
+            viewExtent: viewExtent,
+            yaw: 0,
+            pitch: pitch,
+            roll: 0,
+        });
+
         this.itemIndex = index;
         this.lastSearch = item['title'];
         
@@ -324,7 +323,7 @@ UIControlSearch.prototype.onListLoaded = function(counter, data) {
 
     if (this.searchCounter == counter) {
 
-        var pos = map.getPosition();
+        var center = map.outerMap.camera.center;
         var refFrame = map.getReferenceFrame();
         var navigationSrsId = refFrame['navigationSrs'];
         var navigationSrs = map.getSrsInfo(navigationSrsId);
@@ -332,7 +331,8 @@ UIControlSearch.prototype.onListLoaded = function(counter, data) {
             var srs = this.browser.config.controlSearchSrs || this.coordsSrs;
         srs = this.solveSRS(srs);
 
-        var coords = proj4(navigationSrs['srsDef'], srs, pos.getCoords());
+        var coords = proj4(
+            navigationSrs['srsDef'], srs, [center[0], center[1]]);
         
         if (this.browser.config.controlSearchFilter) {
             data = filterSearch(data, coords[0], coords[1]);

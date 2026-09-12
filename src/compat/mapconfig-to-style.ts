@@ -5,7 +5,7 @@
 
 import type * as StyleSchema from '../map/style-schema';
 import * as StyleValidation from '../map/style-validation';
-import type { PositionInput } from '../map/types';
+import type * as positionCodecs from '../map/position-codecs';
 import * as utils from '../utils/utils';
 import type Viewer from '../viewer/viewer';
 import * as viewerConfig from '../viewer-config';
@@ -46,7 +46,7 @@ export type MapConfigConversion = {
     style: StyleSchema.StyleSpecification;
 
     /** Converted initial position for the `map()` factory. */
-    position: PositionInput | null;
+    position: positionCodecs.vts.Position | null;
 
     /** MapConfig compatibility defaults plus converted
      *  `browserOptions`; caller configuration merges above them. */

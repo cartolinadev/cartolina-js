@@ -202,11 +202,11 @@ buffer path is the same once the `MapGeodataView` is ready.
 ### Camera contexts
 
 Tile selection and job collection run under `Map.withSelectionCamera()`.
-The final `drawGpuJobs()` call runs under `Map.withNavigationCamera()`
-but receives `Map.getSelectionPosition()` as an argument. This keeps
-scale-dependent computations tied to the tile-selection camera position,
-not the current navigation position, which matters when the freeze
-diagnostic separates the two.
+The final `drawGpuJobs()` call runs with the view camera installed but
+receives `Map.selectionCamera.viewExtent` as an argument. This keeps
+scale-dependent computations tied to the tile-selection camera, not
+the view camera, which matters when the freeze diagnostic separates
+the two.
 
 ---
 

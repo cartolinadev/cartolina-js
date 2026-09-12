@@ -117,7 +117,12 @@ async function main() {
     });
 
     const consoleErrors = [];
-    page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+    page.on('console', m => {
+
+        // the dev server's reload client logs its socket events as errors
+        if (m.text().startsWith('[webpack-dev-server]')) return;
+        if (m.type() === 'error') consoleErrors.push(m.text());
+    });
     page.on('pageerror', e => consoleErrors.push('pageerror: ' + e.message));
 
     console.log('Loading map...');

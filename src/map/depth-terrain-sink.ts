@@ -3,7 +3,6 @@
  */
 
 import type Map from './map';
-import type LegacyMap from './legacy-map';
 import type MapSurfaceTile from './surface-tile';
 import type GpuTexture from '../renderer/gpu/texture';
 import type { GpuDevice } from '../renderer/gpu/device';
@@ -27,7 +26,6 @@ export class DepthTerrainSink {
     constructor(map: Map) {
 
         this.map = map;
-        this.legacyMap = map.map!;
         this.target = map.renderer.gpu.currentRenderTarget;
     }
 
@@ -47,18 +45,14 @@ export class DepthTerrainSink {
         maskTexture?: GpuTexture,
     ): void {
 
-        const legacyMap = this.legacyMap;
-
         // set render target
         this.map.renderer.gpu.setRenderTarget(this.target);
 
-        // draw
-        this.map.withNavigationCamera(() =>
-            rig.drawDepth(legacyMap.camera.position, maskTexture));
+        // draw, from the camera the pass's frame was set up with
+        rig.drawDepth(this.map.renderer.mapCamera.geometry.eye, maskTexture);
     }
 
     private readonly map: Map;
-    private readonly legacyMap: LegacyMap;
     private readonly target: Readonly<GpuDevice.RenderTarget>;
 }
 

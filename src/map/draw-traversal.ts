@@ -52,7 +52,7 @@ export function drawTerrainTraversal(
     const draw = legacyMap.draw;
     const renderer = legacyMap.renderer;
     const entryTarget = renderer.gpu.currentRenderTarget;
-    const cameraPos = legacyMap.camera.position;
+    const cameraPos = map.selectionCamera.geometry.eye;
     const fallbackCadence = map.config.mapFallbackCadence;
 
     // Root rule (RFC 9): every configured terrain surface is a candidate

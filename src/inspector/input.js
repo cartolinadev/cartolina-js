@@ -10,6 +10,10 @@
  * Within diagnostic mode, one mutually exclusive command sub-mode may be
  * active at a time.  See `setSubMode` for details.
  */
+
+import * as positionCodecs from '../map/position-codecs';
+
+
 export default class InspectorInput {
 
     constructor(inspector) {
@@ -387,17 +391,8 @@ export default class InspectorInput {
                     const map1 = this.core.getMap();
                     if (map1) {
 
-                        let p1 = map1.getPosition();
-                        p1 = map1.convert.convertPositionHeightMode(
-                            p1, 'fix', true);
-                        const c1 = p1.getCoords(), o1 = p1.getOrientation();
-                        const posStr = p1.getViewMode() + ','
-                            + c1[0].toFixed(6) + ',' + c1[1].toFixed(6) + ','
-                            + p1.getHeightMode() + ',' + c1[2].toFixed(2) + ','
-                            + o1[0].toFixed(2) + ',' + o1[1].toFixed(2)
-                            + ',' + o1[2].toFixed(2) + ','
-                            + p1.getViewExtent().toFixed(2)
-                            + ',' + p1.getFov().toFixed(2);
+                        const posStr = positionCodecs.vts.encodeString(
+                            map1.outerMap.camera.withAltitudeRef('datum'));
                         navigator.clipboard.writeText('pos=' + posStr)
                             .then(function() {
 
@@ -421,10 +416,9 @@ export default class InspectorInput {
 
                                 if (i !== 3) items[i] = parseFloat(items[i]);
                             }
-                            const map2 = self.core.getMap();
-                            if (map2) {
+                            if (self.core.getMap()) {
 
-                                map2.setPosition(items);
+                                self.core.setPosition(items);
                                 inspector.showNotification(
                                     'Position applied from clipboard');
                             }
@@ -434,17 +428,6 @@ export default class InspectorInput {
                                 'No position found in clipboard');
                         }
                     });
-                    hit = true; break;
-                }
-
-                case 81: case 113: {  // Shift+Q — toggle view mode (obj/subj)
-
-                    const pos = map.getPosition();
-                    map.convert.convertPositionViewMode(pos,
-                        (pos.getViewMode() == 'obj') ? 'subj' : 'obj');
-                    map.setPosition(pos);
-                    map.camera.near = (this.altDown
-                        && pos.getViewMode() != 'obj') ? 0.1 : 2;
                     hit = true; break;
                 }
 
@@ -477,7 +460,8 @@ export default class InspectorInput {
                     inspector.graphs.switchPanel(); hit = true; break;
 
                 case 79: case 111:  // Shift+O — ortho camera
-                    map.camera.camera.setOrtho(!map.camera.camera.getOrtho());
+                    map.renderer.camera.setOrtho(
+                        !map.renderer.camera.getOrtho());
                     hit = true; break;
 
                 }

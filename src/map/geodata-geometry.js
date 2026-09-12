@@ -10,7 +10,6 @@ var vec3 = vec3_;
 var MapGeodataGeometry = function(map, data) {
     this.map = map;
     this.data = data;
-    this.camera = map.camera;
     this.renderer = map.renderer;
 
     switch (data.type) {
@@ -71,7 +70,7 @@ MapGeodataGeometry.prototype.getRelationToCanvasPoint = function(index, screenX,
     var c1, cv, p, r = [0,0,0];
     var a, b, c, d, e, D, sc, tc, u, v, w;
 
-    c1 = this.camera.position;
+    c1 = this.map.outerMap.camera.geometry.eye;
     //cv = this.camera.vector;
 
     cv = this.renderer.getScreenRay(screenX, screenY);

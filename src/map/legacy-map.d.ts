@@ -2,7 +2,7 @@ import type Atmosphere from './atmosphere';
 import type MapBody from './body';
 import type MapCredit from './credit';
 import type MapCamera from './camera';
-import type MapPosition from './position';
+import type MapConvert from './convert';
 import type MapRefFrame from './refframe';
 import type MapSrs from './srs';
 import type MapFreeLayer from './free-layer';
@@ -13,12 +13,7 @@ import type MapDraw from './draw';
 import type Renderer from '../renderer/renderer';
 import type TypedMap from './map';
 import type * as viewerConfig from '../viewer-config';
-import type {
-    HeightMode,
-    Lod,
-    NodeInformation,
-    PositionInput,
-} from '../types';
+import type { Lod, NodeInformation } from '../types';
 import type { vec3 } from '../utils/math';
 import type EventBus from './event-bus';
 
@@ -101,9 +96,6 @@ export default class Map {
         drawnTiles: number;
     } & Record<string, unknown>;
 
-    position: MapPosition;
-    lastPosition: MapPosition;
-    camera: MapCamera;
     atmosphere: Atmosphere | null;
     referenceFrame: MapReferenceFrame;
     services: MapServices;
@@ -160,10 +152,36 @@ export default class Map {
             id: [number, number, number],
             height?: number,
         ): NodeInformation | null;
+
+        /** The terrain LOD whose samples resolve the view extent. */
+        getOptimalHeightLod(
+            coords: readonly number[],
+            viewExtent: number,
+            desiredSamplesPerViewExtent: number,
+        ): number | null;
+
+        /**
+         * Terrain height at a navigation position from the navigation
+         * tiles: the height, whether it is precise, and whether the
+         * answer is conclusive.
+         */
+        getSurfaceHeight(
+            coords: readonly number[],
+            lod: number | null,
+            storeStats?: boolean,
+        ): [number, boolean, boolean];
+
+        getGeodesic(): MapCamera.Geodesic;
     };
 
-    setPosition(position: PositionInput): void;
-    getPosition(): MapPosition;
+    /**
+     * Produces the camera definitions of a flight from the current
+     * camera to `target`.
+     */
+    generateTrajectory(
+        target: MapCamera.Definition,
+        options: Record<string, unknown>,
+    ): MapCamera.Definition[] & { finalPhaseSample?: number };
 
     markDirty(): void;
     setupCache(): void;
@@ -200,7 +218,7 @@ export default class Map {
     updateCoutner: number;
 
     /** The coordinate-conversion helper attached after construction. */
-    convert: unknown;
+    convert: MapConvert;
 
     /** Recompiles the style sequences and marks the map dirty. */
     refreshView(): void;
@@ -214,29 +232,24 @@ export default class Map {
     /** Creates a geodata builder for constructing vector overlays. */
     createGeodata(): MapGeodataBuilder;
 
-    convertPositionHeightMode(
-        position: PositionInput,
-        mode: HeightMode,
-        noPrecisionCheck?: boolean,
-    ): MapPosition;
     convertCoordsFromPublicToNav(
         pos: vec3,
-        mode: HeightMode,
+        altitudeRef: MapCamera.AltitudeRef,
         lod?: Lod,
     ): vec3 | null;
     convertCoordsFromNavToCanvas(
         pos: vec3,
-        mode: HeightMode,
+        altitudeRef: MapCamera.AltitudeRef,
         lod?: Lod,
     ): vec3 | null;
     convertCoordsFromNavToPublic(
         pos: vec3,
-        mode: HeightMode,
+        altitudeRef: MapCamera.AltitudeRef,
         lod?: Lod,
     ): vec3 | null;
     convertCoordsFromNavToPhys(
         pos: vec3,
-        mode: HeightMode,
+        altitudeRef: MapCamera.AltitudeRef,
         lod?: Lod,
         includeSE?: boolean,
     ): vec3 | null;
@@ -244,7 +257,7 @@ export default class Map {
     getHitCoords(
         screenX: number,
         screenY: number,
-        mode: HeightMode,
+        altitudeRef: MapCamera.AltitudeRef,
         lod?: Lod,
     ): vec3 | null;
 

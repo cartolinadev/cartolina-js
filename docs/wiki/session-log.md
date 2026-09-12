@@ -3,6 +3,37 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-12 — One map camera: definition, terrain, geometry
+
+Goal: give the camera one owner. `MapPosition`, the legacy `MapCamera`
+and the freeze-mode field swapper are replaced by `MapCamera` in
+`src/map/camera.ts`, owned by the typed map.
+
+The camera holds its definition: center, altitude measured from the
+datum or the terrain, yaw, pitch, roll, view extent and vertical field
+of view. Once per tick it samples the terrain under the center. From
+these it derives the eye, the camera axes, the near and far planes and
+the view rotation, using an analytic north-east-down frame added to
+`illumination.ts`. The ±89.5° pitch clamp is gone.
+
+A position is now plain data. The ten-part vts array is decoded and
+encoded by `src/map/position-codecs.ts`; a `subj` position is refused.
+`Viewer` gains `getCamera`, `jumpTo` and `flyTo`. Control modes,
+autopilot, trajectories, UI controls and the inspector move the camera
+with `pan`, `rotate`, `set`, `setAltitudeRef` and `constrain`. The
+under-terrain clamp samples the terrain between the center and the eye
+instead of bisecting the pitch.
+
+Freeze mode keeps a clone of the camera as `Map.selectionCamera`. The
+depth hitmap belongs to the view camera; the frustum capture asks for
+the frozen camera's hitmap explicitly and reads it off the framebuffer,
+so no CPU copy of it is started. The `pano` control mode is gone.
+Vertical exaggeration and coordinate conversions take a view extent
+and an altitude reference instead of a position. Flights interpolate
+camera definitions, and the steady-perceived-speed profile that was
+unreachable before is the `piha` mode. The renderer camera remains,
+fed from the map camera by `Renderer.installCamera()`.
+
 ## 2026-09-11 — Geodata decoded once at the worker entry (backlog 64)
 
 Goal: one place that knows the delivered form. `worker-geodata.ts`

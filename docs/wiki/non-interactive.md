@@ -64,7 +64,7 @@ A 10-element array:
 
 | Index | Name | Values | Unit |
 |---|---|---|---|
-| 0 | viewMode | `'obj'` (orbit) or `'subj'` (first-person) | — |
+| 0 | viewMode | `'obj'` (orbit); a `'subj'` position is refused | — |
 | 1 | longitude | geographic | degrees |
 | 2 | latitude | geographic | degrees |
 | 3 | heightMode | `'fix'` (absolute) or `'float'` (above terrain) | — |
@@ -75,9 +75,12 @@ A 10-element array:
 | 8 | viewExtent | approximate visible span at ground level | metres |
 | 9 | fov | field of view | degrees |
 
-`viewer.getPosition()` returns a `MapPosition` instance wrapping this
-array. `viewer.setPosition()` accepts either a `MapPosition` or a raw
-array.
+`viewer.getPosition()` returns this array and `viewer.setPosition()`
+accepts it. The array is one encoding of the camera definition;
+`viewer.getCamera()` returns the definition itself (center, altitude and
+its reference, yaw, pitch, roll, view extent, vertical field of view),
+`viewer.jumpTo()` changes any part of it, and `viewer.flyTo()` flies to
+a definition or a position array.
 
 
 ## Events

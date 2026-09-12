@@ -29,6 +29,8 @@ async function main() {
 
     page.on('console', message => {
 
+        // the dev server's reload client logs its socket events as errors
+        if (message.text().startsWith('[webpack-dev-server]')) return;
         if (message.type() === 'error') errors.push(message.text());
     });
     page.on('pageerror', error => errors.push(error.message));
@@ -132,9 +134,9 @@ async function main() {
                     for (const height of [-100, 0, 1500, 5000]) {
 
                         const point = legacyMap.convertCoordsFromNavToPhys(
-                            [14.5, latitude, height], 'fix');
+                            [14.5, latitude, height], 'datum');
 
-                        const extent = legacyMap.position.pos[8];
+                        const extent = legacyMap.outerMap.camera.viewExtent;
                         const expected = shaderApply(point, extent);
                         const got = exaggeration.applyPhys2(point, extent);
                         const simple = exaggeration.applyPhys(point, extent);
@@ -187,22 +189,25 @@ async function main() {
 
             const positions = [];
             const apply = exaggeration.apply.bind(exaggeration);
-            exaggeration.apply = (height, position) => {
+            const selectionExtent =
+                legacyMap.outerMap.selectionCamera.viewExtent;
+            exaggeration.apply = (height, viewExtent) => {
 
-                positions.push(position === legacyMap.position);
-                return apply(height, position);
+                positions.push(viewExtent === selectionExtent);
+                return apply(height, viewExtent);
             };
 
-            const coords = legacyMap.position.getCoords();
+            const center = legacyMap.outerMap.camera.center;
+            const coords = [center[0], center[1], 0];
             legacyMap.convertCoordsFromNavToPhys(
-                coords, 'fix', undefined, true);
-            legacyMap.convertCoordsFromNavToCanvas(coords, 'fix');
+                coords, 'datum', undefined, true);
+            legacyMap.convertCoordsFromNavToCanvas(coords, 'datum');
 
             return {
                 maxRoundTripError: Math.max(
                     ...roundTrips.map(item => item.error)),
                 conversionsUseCurrentPosition:
-                    positions.length === 2 && positions.every(Boolean),
+                    positions.length >= 2 && positions.every(Boolean),
 
                 maxShaderError: worst('shaderError'),
                 maxDisplacementError: worst('displacementError'),

@@ -105,13 +105,13 @@ UIControlMeasureLite.prototype.onMouseClick = function(event) {
     }
 
     var coords = event.getMouseCoords();
-    var clickCoords = map.getHitCoords(coords[0], coords[1], 'fix');
+    var clickCoords = map.getHitCoords(coords[0], coords[1], 'datum');
 
     if (!clickCoords) {
         return;
     }
 
-    clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'fix');
+    clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'datum');
 
     var str = '#' + this.counter + '  ' + clickCoords[0].toFixed(7) + ', ' + clickCoords[1].toFixed(7) + ', ' + clickCoords[2].toFixed(2) + 'm';
 
@@ -156,14 +156,14 @@ UIControlMeasureLite.prototype.onMouseMove = function(event) {
     }
 
     var coords = event.getMouseCoords();
-    var clickCoords = map.getHitCoords(coords[0], coords[1], 'fix');
+    var clickCoords = map.getHitCoords(coords[0], coords[1], 'datum');
 
     if (!clickCoords) {
         this.info.setStyle('display', 'none');
         return;    
     }
 
-    clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'fix');
+    clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'datum');
 
     var str = clickCoords[0].toFixed(7) + ', ' + clickCoords[1].toFixed(7) + ', ' + clickCoords[2].toFixed(2) + 'm';
 

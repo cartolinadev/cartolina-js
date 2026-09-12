@@ -1806,16 +1806,14 @@ function setMapScaleDenominator(targetScale) {
     return;
   }
 
-  const position = map.getPosition();
-  const currentExtent = position.getViewExtent();
+  const currentExtent = map.getCamera().viewExtent;
   const currentScale = map.getScaleDenominator(currentExtent);
 
   if (!Number.isFinite(currentScale) || currentScale <= 0) {
     return;
   }
 
-  position.setViewExtent(currentExtent * (targetScale / currentScale));
-  map.setPosition(position);
+  map.jumpTo({ viewExtent: currentExtent * (targetScale / currentScale) });
 }
 
 function buildVeTab() {

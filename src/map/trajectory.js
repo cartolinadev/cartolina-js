@@ -1,41 +1,24 @@
 
 import * as math from '../utils/math';
 
-//get rid of compiler mess
 
-
-var MapTrajectory = function(map, p1, p2, options) {
+// A flight from the current camera to a target definition. The start
+// is the camera's definition measured from the target's altitude
+// reference, so both ends interpolate in the same terms.
+var MapTrajectory = function(map, camera, target, options) {
     this.map = map;
-    this.p1 = p1.clone();
-    this.p2 = p2.clone();
-    this.op2 = p2.clone();
+    this.p1 = camera.withAltitudeRef(target.altitudeRef);
+    this.p2 = copyDefinition(target);
+    this.op2 = copyDefinition(target);
 
-    var hm1 = this.p1.getHeightMode();
-    var hm2 = this.p2.getHeightMode();
-    
-    if (hm1 == 'fix' && hm2 == 'float') {
-        this.p1 = this.map.convert.convertPositionHeightMode(this.p1, 'float', true);
-    } else if (hm1 == 'float' && hm2 == 'fix') {
-        this.p1 = this.map.convert.convertPositionHeightMode(this.p1, 'fix', true);
-    } 
-    
-    var vm1 = this.p1.getViewMode();
-    var vm2 = this.p2.getViewMode();
+    this.p1.yaw = normalizeYaw(this.p1.yaw);
+    this.p2.yaw = normalizeYaw(this.p2.yaw);
 
-    if (vm1 == 'subj' && vm2 == 'obj') {
-        this.p2 = this.map.convert.convertPositionViewMode(this.p2, 'subj');
-    } else if (vm1 == 'obj' && vm2 == 'subj') {
-        this.p1 = this.map.convert.convertPositionViewMode(this.p1, 'subj');
-    } 
-    
-    this.p1.pos[5] = this.p1.pos[5] < 0 ? (360 + (this.p1.pos[5] % 360)) : (this.p1.pos[5] % 360);  
-    this.p2.pos[5] = this.p2.pos[5] < 0 ? (360 + (this.p2.pos[5] % 360)) : (this.p2.pos[5] % 360);  
-    
-    this.pp1 = this.p1.clone();
+    this.pp1 = copyDefinition(this.p1);
+    this.pp2 = copyDefinition(this.p2);
 
     this.mode = options['mode'] || 'auto';
-    this.submode = options['submode'] || 'none';
-    this.submode = 'none';
+    this.pv = options['pv'] || 0.15;
     this.maxHeight = options['maxHeight'] || 1000000000;
     this.minDuration = options['minDuration'] || 0;
     this.maxDuration = options['maxDuration'] || 10000;
@@ -44,55 +27,26 @@ var MapTrajectory = function(map, p1, p2, options) {
     this.fadePower = options['fadePower'] || 1;
     this.yawInterpolation = options['yawInterpolation'] || 'shortest';
 
-    this.pv = options['pv'] || 0.15;
-
     if (!this.map.getNavigationSrs().isProjected()) {
         this.geodesic = this.map.measure.getGeodesic();
-    } 
-    
-    if (options['distanceAzimuth']) {
-        this.distanceAzimuth = true;
-        
-        this.pp2 = this.p1.clone();
-        if (options['destHeight']) {
-            this.pp2.setHeight(options['destHeight']);
-        }
+    }
 
-        if (options['destOrientation']) {
-            this.pp2.setHeight(options['destOrientation']);
-        }
-        
-        if (options['destFov']) {
-            this.pp2.setHeight(options['destFov']);
-        }
+    //get distance and azimut
+    var res = this.map.measure.getDistance(
+        this.coords(this.pp1), this.coords(this.pp2));
+    this.distance = res[0];
+    this.azimuth = (res[1] + 90) % 360;
+    this.azimuth = (this.azimuth < 0) ? (360 + this.azimuth) : this.azimuth;
 
-        this.geoAzimuth = options['azimuth'] || 0; 
-        this.geoDistance = options['distance'] || 100;
-        this.distance = this.geoDistance; 
+    if (!this.map.getNavigationSrs().isProjected()) {
+        res = this.geodesic.Inverse(
+            this.pp1.center[1], this.pp1.center[0],
+            this.pp2.center[1], this.pp2.center[0]);
+        this.geoAzimuth = res.azi1;
+        this.geoDistance = res.s12;
         this.azimuth = this.geoAzimuth % 360;
         this.azimuth = (this.azimuth < 0) ? (360 + this.azimuth) : this.azimuth;
-
-    } else {
-        this.distanceAzimuth = false;
-            
-        this.pp2 = this.p2.clone();
-
-        //get distance and azimut
-        var res = this.map.measure.getDistance(this.pp1.getCoords(), this.pp2.getCoords());
-        this.distance = res[0];
-        this.azimuth = (res[1] + 90) % 360;
-        this.azimuth = (this.azimuth < 0) ? (360 + this.azimuth) : this.azimuth;
-
-        if (!this.map.getNavigationSrs().isProjected()) {
-            res = this.geodesic.Inverse(this.pp1.pos[2], this.pp1.pos[1], this.pp2.pos[2], this.pp2.pos[1]);
-            this.geoAzimuth = res.azi1; 
-            this.geoDistance = res.s12;
-            this.azimuth = this.geoAzimuth % 360;
-            this.azimuth = (this.azimuth < 0) ? (360 + this.azimuth) : this.azimuth;
-        }
     }
-    
-    //console.log("azim: " + Math.round(this.azimuth) + " p1: " + this.p1.pos[5]  + " p2: " + this.p2.pos[5]);
 
     this.detectMode();
     this.detectDuration();
@@ -100,12 +54,18 @@ var MapTrajectory = function(map, p1, p2, options) {
 };
 
 
+// The navigation coordinates of a definition, with its altitude.
+MapTrajectory.prototype.coords = function(definition) {
+    return [definition.center[0], definition.center[1], definition.altitude];
+};
+
+
 MapTrajectory.prototype.detectFlightHeight = function(flightHeight) {
     if (this.mode == 'ballistic') {
-        this.flightHeight = Math.max(this.pp1.getHeight(), this.pp2.getHeight());
+        this.flightHeight = Math.max(this.pp1.altitude, this.pp2.altitude);
         this.flightHeight += flightHeight || (this.distance * 0.5);
         this.flightHeight = Math.min(this.flightHeight, this.maxHeight);
-        this.flightHeight -= Math.max(this.pp1.getHeight(), this.pp2.getHeight());
+        this.flightHeight -= Math.max(this.pp1.altitude, this.pp2.altitude);
     }
 };
 
@@ -120,7 +80,7 @@ MapTrajectory.prototype.detectMode = function() {
 MapTrajectory.prototype.detectDuration = function() {
     this.duration = 0;
     this.headingDuration = 1000;
-    
+
     if (this.distance < 500) {
         this.duration = 1000;
     } else if (this.distance < 2000) {
@@ -133,7 +93,7 @@ MapTrajectory.prototype.detectDuration = function() {
         } else {
             this.headingDuration = 1500;
         }
-        
+
         if (this.duration < 6000) {
             this.duration = 6000;
         }
@@ -147,17 +107,17 @@ MapTrajectory.prototype.detectDuration = function() {
             this.headingDuration *= 1.8;
         }
     }
-    
+
     if (this.mode != 'direct') {
-        var minDuration = 3 * this.headingDuration; 
+        var minDuration = 3 * this.headingDuration;
         this.duration = Math.max(this.duration, minDuration);
-        
+
         if (this.maxDuration < minDuration) {
             this.duration = this.maxDuration;
             this.headingDuration = this.maxDuration / 3;
-        }   
-    }    
-    
+        }
+    }
+
     this.duration = Math.min(this.duration, this.maxDuration);
     this.duration = Math.max(this.duration, this.minDuration);
 
@@ -167,7 +127,7 @@ MapTrajectory.prototype.detectDuration = function() {
     // duration by the same amount.  pitch: 0=horizontal, -90=nadir.
     this.headingDurationStart = this.headingDuration;
     if (this.mode != 'direct') {
-        var startPitch = this.pp1.getOrientation()[1];
+        var startPitch = this.pp1.pitch;
         if (startPitch < -60) {
             var nadirFactor = Math.max(0, (startPitch + 90) / 30); // 1 at -60°, 0 at -90°
             var headingSaved = this.headingDuration * (1 - nadirFactor);
@@ -187,8 +147,8 @@ MapTrajectory.prototype.detectDuration = function() {
     // mean would incorrectly trigger on large-scale-change flights where one
     // extent is huge (e.g. zooming from regional to continental scale).
     if (this.mode != 'direct') {
-        var e1 = this.pp1.getViewExtent();
-        var e2 = this.pp2.getViewExtent();
+        var e1 = this.pp1.viewExtent;
+        var e2 = this.pp2.viewExtent;
         if (e1 > 0 && e2 > 0) {
             var minExtent = Math.min(e1, e2);
             var distRatio = this.distance / minExtent;
@@ -205,20 +165,23 @@ MapTrajectory.prototype.detectDuration = function() {
     }
 };
 
-    
+
+// The camera definitions of the flight, one per sample period, ending
+// with the target itself. `finalPhaseSample` on the array is the index
+// where the arrival orientation phase begins.
 MapTrajectory.prototype.generate = function() {
-    var samples = new Array(Math.ceil(this.duration / this.samplePeriod)+(this.distanceAzimuth?0:1));
+    var samples = new Array(Math.ceil(this.duration / this.samplePeriod) + 1);
     var index = 0;
-    
+
     for (var time = 0; time <= this.duration; time += this.samplePeriod) {
         var factor = time / this.duration;
 
-        var p = this.pp1.clone(), x, coords;
-        
+        var p = copyDefinition(this.pp1), x, coords, orientation;
+
         if (this.mode == 'direct') {
 
             x = factor;
-            
+
             switch(this.fade) {
             case 'in':
                 switch(this.fadePower) {
@@ -254,18 +217,22 @@ MapTrajectory.prototype.generate = function() {
                 }
                 break;
             }
-            
-            p.setCoords(this.getInterpolatedCoords(factor));
-            p.setHeight(this.getInterpolatedHeight(factor));
-            
-            var o1 = this.pp1.getOrientation(); 
-            var o2 = this.pp2.getOrientation(); 
 
-            p.setOrientation(this.getInterpolatedOrinetation(o1, o2, factor));
-            p.setFov(this.getInterpolatedFov(factor));
-            p.setViewExtent(this.getInterpolatedViewExtent(factor));
-            
-            samples[index] = p.pos;
+            coords = this.getInterpolatedCoords(factor);
+            p.center = [coords[0], coords[1]];
+            p.altitude = this.getInterpolatedHeight(factor);
+
+            var o1 = this.orientation(this.pp1);
+            var o2 = this.orientation(this.pp2);
+
+            orientation = this.getInterpolatedOrinetation(o1, o2, factor);
+            p.yaw = orientation[0];
+            p.pitch = orientation[1];
+            p.roll = orientation[2];
+            p.fovy = this.getInterpolatedFov(factor);
+            p.viewExtent = this.getInterpolatedViewExtent(factor);
+
+            samples[index] = p;
             index++;
         } else {
 
@@ -277,54 +244,50 @@ MapTrajectory.prototype.generate = function() {
 
             //factor2 includes slow start and end of flight
             var factor2 =  this.getSmoothFactor(time);
-            
-            if (this.submode == 'piha') {
-                
-                var distanceFactor = (this.distance / this.duration * (time - this.duration / (2 * Math.PI) * Math.sin(2 * Math.PI / this.duration * time))) / this.distance;
 
-                //var f = (time / this.duration) * Math.PI * 2;
-                //var distanceFactor = ((f - Math.sin(f)) / (2 * Math.PI));
-                
-                var pv = this.pv;
-                var h1 = this.pp1.getCoords()[2]; 
-                var h2 = this.pp2.getCoords()[2]; 
+            if (this.mode == 'piha') {
 
-                var height = this.distance / ((this.duration*0.001) * pv * Math.tan(math.radians(this.pp1.getFov()) * 0.5))
-                              * (1 - Math.cos(2 * Math.PI * time / this.duration))
-                              + h1 + (h2 - h1) * time  / this.duration;
+                // the center advances by a raised-cosine velocity profile
+                // and the altitude follows that velocity, so the terrain
+                // passes under the eye at a steady perceived speed
+                var progress = time / this.duration;
+                var distanceFactor = progress
+                    - Math.sin(2 * Math.PI * progress) / (2 * Math.PI);
+                var speedHeight = this.distance
+                    / ((this.duration*0.001) * this.pv
+                        * Math.tan(math.radians(this.pp1.fovy) * 0.5))
+                    * (1 - Math.cos(2 * Math.PI * progress));
 
                 coords = this.getInterpolatedCoords(distanceFactor);
 
-                p.setCoords(coords);
-                p.setHeight(height);            
+                p.center = [coords[0], coords[1]];
+                p.altitude = speedHeight
+                    + this.getInterpolatedHeight(progress);
             } else {
 
                 coords = this.getInterpolatedCoords(factor2);
-    
-                p.setCoords(coords);
-                p.setHeight(this.getSineHeight(factor));            
-            }
-            
-            if (coords[3] != null) { //used for correction in planet mode
-                this.azimuth = -coords[3];
+
+                p.center = [coords[0], coords[1]];
+                p.altitude = this.getSineHeight(factor);
             }
 
-            p.setOrientation(this.getFlightOrienation(time));
-            p.setFov(this.getInterpolatedFov(factor));
-            p.setViewExtent(this.getInterpolatedViewExtent(factor));
-            
-            //p.convertViewMode("subj");
-            //console.log("pos: " + p.toString());
+            if (coords[2] != null) { //used for correction in planet mode
+                this.azimuth = -coords[2];
+            }
 
-            samples[index] = p.pos;
-            samples[index] = p.pos;
+            orientation = this.getFlightOrienation(time);
+            p.yaw = orientation[0];
+            p.pitch = orientation[1];
+            p.roll = orientation[2];
+            p.fovy = this.getInterpolatedFov(factor);
+            p.viewExtent = this.getInterpolatedViewExtent(factor);
+
+            samples[index] = p;
             index++;
         }
     }
-    
-    if (!this.distanceAzimuth) {
-        samples[index] = this.op2.clone().pos;
-    }
+
+    samples[index] = copyDefinition(this.op2);
 
     samples.finalPhaseSample = Math.max(0, samples.length - 1 - Math.round(this.headingDuration / this.samplePeriod));
 
@@ -332,9 +295,17 @@ MapTrajectory.prototype.generate = function() {
 };
 
 
+// The three angles of a definition.
+MapTrajectory.prototype.orientation = function(definition) {
+    return [definition.yaw, definition.pitch, definition.roll];
+};
+
+
+// The center at a fraction of the flight; on a planet with the change
+// of azimuth along the geodesic as the third component.
 MapTrajectory.prototype.getInterpolatedCoords = function(factor) {
-    var c1 = this.pp1.getCoords(); 
-    var c2 = this.pp2.getCoords(); 
+    var c1 = this.pp1.center;
+    var c2 = this.pp2.center;
 
     if (!this.map.getNavigationSrs().isProjected()) {
         var res = this.geodesic.Direct(c1[1], c1[0], this.geoAzimuth, this.geoDistance * factor);
@@ -347,13 +318,11 @@ MapTrajectory.prototype.getInterpolatedCoords = function(factor) {
         //azimut = this.azimuth;
 
 
-        return [ res.lon2, res.lat2,
-            c1[2] + (c2[2] - c1[2]) * factor, azimut];
+        return [ res.lon2, res.lat2, azimut];
 
     } else {
         return [ c1[0] + (c2[0] - c1[0]) * factor,
-            c1[1] + (c2[1] - c1[1]) * factor,
-            c1[2] + (c2[2] - c1[2]) * factor ];
+            c1[1] + (c2[1] - c1[1]) * factor ];
     }
 };
 
@@ -388,31 +357,28 @@ MapTrajectory.prototype.getInterpolatedOrinetation = function(o1, o2, factor) {
 
 
 MapTrajectory.prototype.getInterpolatedFov = function(factor) {
-    var f1 = this.pp1.getFov(); 
-    var f2 = this.pp2.getFov(); 
+    var f1 = this.pp1.fovy;
+    var f2 = this.pp2.fovy;
     return f1 + (f2 - f1) * factor;
 };
 
 
 MapTrajectory.prototype.getInterpolatedViewExtent = function(factor) {
-    var v1 = this.pp1.getViewExtent(); 
-    var v2 = this.pp2.getViewExtent(); 
+    var v1 = this.pp1.viewExtent;
+    var v2 = this.pp2.viewExtent;
     return v1 + (v2 - v1) * factor;
 };
 
 
 MapTrajectory.prototype.getInterpolatedHeight = function(factor) {
-    var h1 = this.pp1.getHeight(); 
-    var h2 = this.pp2.getHeight(); 
+    var h1 = this.pp1.altitude;
+    var h2 = this.pp2.altitude;
     return h1 + (h2 - h1) * factor;
 };
 
 
 MapTrajectory.prototype.getSineHeight = function(factor) {
-    var c1 = this.pp1.getCoords(); 
-    var c2 = this.pp2.getCoords(); 
-
-    return c1[2] + (c2[2] - c1[2]) * factor +
+    return this.getInterpolatedHeight(factor) +
            Math.sin(Math.PI * factor) * this.flightHeight;
 };
 
@@ -450,23 +416,34 @@ MapTrajectory.prototype.getFlightOrienation = function(time) {
 
     if (this.headingDurationStart > 0 && time <= this.headingDurationStart) { //start sequence
         factor = time / this.headingDurationStart;
-        o1 = this.pp1.getOrientation();
+        o1 = this.orientation(this.pp1);
         o2 = fo;
     } else if (time >= this.duration - this.headingDuration) { //end sequence
         factor = (time - (this.duration - this.headingDuration)) / this.headingDuration;
         o1 = fo;
-        o2 = this.pp2.getOrientation();
+        o2 = this.orientation(this.pp2);
     } else { //fly sequence
         factor = 0;
         o1 = fo;
         o2 = fo;
-    }    
-    
+    }
+
     return this.getInterpolatedOrinetation(o1, o2, factor);
 };
 
 
+// A yaw wrapped into [0, 360).
+function normalizeYaw(yaw) {
+    return yaw < 0 ? (360 + (yaw % 360)) : (yaw % 360);
+}
+
+
+// A copy of a camera definition.
+function copyDefinition(definition) {
+    var copy = Object.assign({}, definition);
+    copy.center = [definition.center[0], definition.center[1]];
+    return copy;
+}
+
+
 export default MapTrajectory;
-
-
-

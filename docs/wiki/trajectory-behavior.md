@@ -6,6 +6,20 @@ applied to date.
 
 ---
 
+## Flight modes
+
+`direct` interpolates every component of the camera definition with an
+optional fade. `ballistic` arcs over the distance with a sine height
+profile. `piha`, the perceived-velocity invariant horizontal autopilot,
+keeps the terrain readable during the flight: the center advances by a
+raised-cosine velocity profile,
+`s(t) = d · (t/T − sin(2πt/T) / 2π)`, and the altitude follows that
+velocity, `h(t) = d / (T · pv · tan(fov/2)) · (1 − cos(2πt/T))` above
+the interpolated end altitudes, so the ground passes under the eye at a
+steady fraction `pv` of the view per second. `auto` picks `direct` or
+`ballistic` by distance. `piha` shares the ballistic phase structure
+below.
+
 ## Phase structure of a ballistic flight
 
 A `MapTrajectory` in `ballistic` (or `auto` with distance > 2000 m) mode

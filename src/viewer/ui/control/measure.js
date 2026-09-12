@@ -155,7 +155,7 @@ UIControlMeasure.prototype.onMouseClick = function(event) {
     }
 
     var coords = event.getMouseCoords();
-    var clickCoords = map.getHitCoords(coords[0], coords[1], 'fix');
+    var clickCoords = map.getHitCoords(coords[0], coords[1], 'datum');
 
     map.redraw();
 
@@ -172,7 +172,7 @@ UIControlMeasure.prototype.onMouseClick = function(event) {
 
     if (this.tool == 0) {
         this.navCoords = clickCoords;
-        clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'fix');
+        clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'datum');
 
         str = '------------------------------------------------------\n';
         str += '#' + this.counter + ' Position: ';
@@ -182,14 +182,16 @@ UIControlMeasure.prototype.onMouseClick = function(event) {
     } else if (this.tool == 1) { 
         if (!this.navCoords || this.navCoords.length == 2) {
             this.navCoords = [clickCoords];
-            clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'fix');
+            clickCoords = map.convertCoordsFromNavToPublic(
+                clickCoords, 'datum');
 
             str = '------------------------------------------------------\n';
             str += '#' + this.counter + ' Length: ';
             str += '\n' + space + 'p1: ' + clickCoords[0].toFixed(7) + ', ' + clickCoords[1].toFixed(7) + ', ' + this.getTextNumber(clickCoords[2]);
         } else {
             this.navCoords.push(clickCoords);
-            clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'fix');
+            clickCoords = map.convertCoordsFromNavToPublic(
+                clickCoords, 'datum');
             
             str = space + 'p2: ' + clickCoords[0].toFixed(7) + ', ' + clickCoords[1].toFixed(7) + ', ' + this.getTextNumber(clickCoords[2]);
             str += '\n' + space + '------------------------';
@@ -210,13 +212,15 @@ UIControlMeasure.prototype.onMouseClick = function(event) {
 
         if (!this.navCoords) {
             this.navCoords = [clickCoords];
-            clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'fix');
+            clickCoords = map.convertCoordsFromNavToPublic(
+                clickCoords, 'datum');
             str = '------------------------------------------------------\n';
             str += '#' + this.counter + ' Track Length: ';
             str += '\n' + space + 'p1: ' + clickCoords[0].toFixed(7) + ', ' + clickCoords[1].toFixed(7) + ', ' + this.getTextNumber(clickCoords[2]);
         } else {
             this.navCoords.push(clickCoords);
-            clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'fix');
+            clickCoords = map.convertCoordsFromNavToPublic(
+                clickCoords, 'datum');
 
             str = space + 'p' + this.navCoords.length + ': ' + clickCoords[0].toFixed(7) + ', ' + clickCoords[1].toFixed(7) + ', ' + this.getTextNumber(clickCoords[2]);
         }
@@ -228,13 +232,15 @@ UIControlMeasure.prototype.onMouseClick = function(event) {
 
         if (!this.navCoords) {
             this.navCoords = [clickCoords];
-            clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'fix');
+            clickCoords = map.convertCoordsFromNavToPublic(
+                clickCoords, 'datum');
             str = '------------------------------------------------------\n';
             str += '#' + this.counter + ' Area: ';
             str += '\n' + space + 'p1: ' + clickCoords[0].toFixed(7) + ', ' + clickCoords[1].toFixed(7) + ', ' + this.getTextNumber(clickCoords[2]);
         } else {
             this.navCoords.push(clickCoords);
-            clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'fix');
+            clickCoords = map.convertCoordsFromNavToPublic(
+                clickCoords, 'datum');
 
             str = space + 'p' + this.navCoords.length + ': ' + clickCoords[0].toFixed(7) + ', ' + clickCoords[1].toFixed(7) + ', ' + this.getTextNumber(clickCoords[2]);
         }
@@ -257,14 +263,14 @@ UIControlMeasure.prototype.onMouseMove = function(event) {
     }
 
     var coords = event.getMouseCoords();
-    var clickCoords = map.getHitCoords(coords[0], coords[1], 'fix');
+    var clickCoords = map.getHitCoords(coords[0], coords[1], 'datum');
 
     if (!clickCoords) {
         this.info.setStyle('display', 'none');
         return;    
     }
 
-    clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'fix');
+    clickCoords = map.convertCoordsFromNavToPublic(clickCoords, 'datum');
 
     var str = clickCoords[0].toFixed(7) + ', ' + clickCoords[1].toFixed(7) + ', ' + this.getTextNumber(clickCoords[2]);
 
@@ -380,7 +386,8 @@ UIControlMeasure.prototype.onCompute = function(button) {
             str = space + '------------------------';
 
             for (i = 0, li = this.navCoords.length; i < li; i++) {
-                coords = map.convertCoordsFromNavToPublic(this.navCoords[i], 'fix');
+                coords = map.convertCoordsFromNavToPublic(
+                    this.navCoords[i], 'datum');
 
                 if (coords[2] > emax) {
                     emax = coords[2];
@@ -392,8 +399,10 @@ UIControlMeasure.prototype.onCompute = function(button) {
             }
 
             for (i = 0, li = this.navCoords.length - 1; i < li; i++) {
-                coords = map.convertCoordsFromNavToPublic(this.navCoords[i], 'fix');
-                coords2 = map.convertCoordsFromNavToPublic(this.navCoords[i+1], 'fix');
+                coords = map.convertCoordsFromNavToPublic(
+                    this.navCoords[i], 'datum');
+                coords2 = map.convertCoordsFromNavToPublic(
+                    this.navCoords[i+1], 'datum');
                 res = map.getDistance(coords, coords2, false, true);
                 distance += res[0];
                 distance2 += res[2];
@@ -592,7 +601,8 @@ UIControlMeasure.prototype.onMapUpdate = function() {
         case 0: //point
 
             if (this.navCoords) {
-                coords = map.convertCoordsFromNavToCanvas(this.navCoords, "fix");
+                coords = map.convertCoordsFromNavToCanvas(
+                    this.navCoords, 'datum');
 
                 if (coords[2] <= 1) {
                     renderer.drawImage({
@@ -616,7 +626,8 @@ UIControlMeasure.prototype.onMapUpdate = function() {
                 points = [];
 
                 for (i = 0, li = this.navCoords.length; i < li; i++) {
-                    points.push(map.convertCoordsFromNavToCanvas(this.navCoords[i], "fix"));
+                    points.push(map.convertCoordsFromNavToCanvas(
+                        this.navCoords[i], 'datum'));
                 }
 
                 if (li > 1) {
@@ -634,7 +645,8 @@ UIControlMeasure.prototype.onMapUpdate = function() {
                     }
 
                     for (i = 0, li = points2.length; i < li; i++) {
-                        points3.push(map.convertCoordsFromNavToPhys(points2[i], "fix", null, true));
+                        points3.push(map.convertCoordsFromNavToPhys(
+                            points2[i], 'datum', null, true));
                     }
 
                     renderer.drawLineString({

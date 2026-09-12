@@ -44,27 +44,16 @@ Autopilot.prototype.getAutopan = function() {
     return [this.autoPan, this.autoPanAzimuth];
 };
 
-Autopilot.prototype.flyToDAH = function(distance, azimuth, height, options) {
-    var map = this.browser.getMap();
-    if (!map) {
-        return;
-    }
-    
-    options = options || {};
-    
-    var trajectory = map.generatePIHTrajectory(map.getPosition(), distance, azimuth, height, options);
-    this.setTrajectory(trajectory, options['samplePeriod'] || 10, options); 
-};
 
-
-Autopilot.prototype.flyTo = function(position, options) {
+// Flies from the current camera to a camera definition.
+Autopilot.prototype.flyTo = function(target, options) {
     var map = this.browser.getMap();
     if (!map) {
         return;
     }
 
     options = options || {};
-    var trajectory = map.generateTrajectory(map.getPosition(), position, options);
+    var trajectory = map.generateTrajectory(target, options);
     this.setTrajectory(trajectory, options['samplePeriod'] || 10, options);
 };
 
@@ -90,7 +79,7 @@ Autopilot.prototype.setTrajectory = function(trajectory, sampleDuration, options
 
     this.speed = options['speed'] || 1.0;
     if (this.finished) {
-        this.lastControlMode = this.browser.getControlMode().getCurrentControlMode(); 
+        this.lastControlMode = this.browser.getControlMode().getCurrentControlMode();
     }
     this.browser.getControlMode().setCurrentControlMode('disabled');
 
@@ -99,12 +88,12 @@ Autopilot.prototype.setTrajectory = function(trajectory, sampleDuration, options
     this.finalPhaseSample = trajectory.finalPhaseSample != null ? trajectory.finalPhaseSample : trajectory.length;
     this.finalPhaseFired = false;
     //this.
-    
+
     this.browser.map.emit('fly-start', { 'startPosition' : this.trajectory[0],
         'endPosition' : this.trajectory[this.trajectory.length - 1],
         'options' : options
     });
-    
+
     this.timeStart = performance.now();
     this.finished = false;
 };
@@ -116,8 +105,8 @@ Autopilot.prototype.tick = function() {
         return;
     }
 
-    var time = performance.now(), pos;
-    var timeFactor =  (time - this.lastTime) / 1000; 
+    var time = performance.now();
+    var timeFactor =  (time - this.lastTime) / 1000;
     this.lastTime = time;
 
     if (this.browser.ui && this.browser.ui.loading &&
@@ -125,32 +114,28 @@ Autopilot.prototype.tick = function() {
         return;
     }
 
+    var camera = map.outerMap.camera;
 
     if (this.autoRotate != 0) {
-        pos = map.getPosition();
-        var o = pos.getOrientation();
-        o[0] = (o[0] + this.autoRotate*timeFactor) % 360;
-        pos.setOrientation(o);
-        map.setPosition(pos);
+        camera.rotate(this.autoRotate*timeFactor, 0, 0);
     }
-    
+
     if (this.autoPan != 0) {
-        pos = map.getPosition();
-        pos = map.movePositionCoordsTo(pos, this.autoPanAzimuth, pos.getViewExtent()*(this.autoPan*0.01)*timeFactor, 0);
-        map.setPosition(pos);
+        camera.pan(this.autoPanAzimuth,
+            camera.viewExtent*(this.autoPan*0.01)*timeFactor, false);
     }
 
     if (this.finished || !this.trajectory) {
         return;
     }
-    
+
     time = time - this.timeStart;
     var sampleIndex =  Math.floor((time / this.sampleDuration)*this.speed);
-    var totalSamples = this.trajectory.length - 1; 
+    var totalSamples = this.trajectory.length - 1;
 
     if (sampleIndex < totalSamples) {
         //interpolate
-        map.setPosition(this.trajectory[sampleIndex]);
+        camera.set(this.trajectory[sampleIndex]);
         //console.log(JSON.stringify(this.trajectory[sampleIndex]));
 
         if (!this.finalPhaseFired && sampleIndex >= this.finalPhaseSample) {
@@ -163,38 +148,16 @@ Autopilot.prototype.tick = function() {
         });
 
     } else {
-        map.setPosition(this.trajectory[totalSamples]);
+        camera.set(this.trajectory[totalSamples]);
         //console.log(JSON.stringify(this.trajectory[totalSamples]));
-    } 
-    
+    }
+
     if (sampleIndex >= this.trajectory.length) {
         this.browser.map.emit('fly-end', { 'position' : this.trajectory[totalSamples] });
 
         this.browser.getControlMode().setCurrentControlMode(this.lastControlMode);
         this.finished = true;
-    } 
-};
-
-
-Autopilot.prototype.generateTrajectory = function(p1, p2, options) {
-    var map = this.browser.getMap();
-    if (!map) {
-        return;
     }
-    
-    options = options || {};
-    return map.generateTrajectory(p1, p2, options);
-};
-
-
-Autopilot.prototype.generatePIHTrajectory = function(position, azimuth, distance, options) {
-    var map = this.browser.getMap();
-    if (!map) {
-        return;
-    }
-    
-    options = options || {};
-    return map.generatePIHTrajectory(position, azimuth, distance, options);
 };
 
 

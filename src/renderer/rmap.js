@@ -397,7 +397,7 @@ RendererRMap.prototype.addRectangle = function(x1, y1, x2, y2, z, subjob, any, c
 };
 
 
-RendererRMap.prototype.addLineLabel = function(subjob, position) {
+RendererRMap.prototype.addLineLabel = function(subjob, viewExtent) {
     var job = subjob[0], blockRectangles, blockRectanglesCount, rectangleIndex;
     var x1 = Number.POSITIVE_INFINITY, x2 = Number.NEGATIVE_INFINITY,
         y1 = Number.POSITIVE_INFINITY, y2 = Number.NEGATIVE_INFINITY;
@@ -452,8 +452,8 @@ RendererRMap.prototype.addLineLabel = function(subjob, position) {
             var sePoints2 = buffer.points2;
 
             for(i = 0, li = points.length; i < li; i++) {
-                sePoints[i] = renderer.transformPointBySE2(points[i], position);
-                sePoints2[i] = renderer.transformPointBySE2(points2[i], position);
+                sePoints[i] = renderer.transformPointBySE2(points[i], viewExtent);
+                sePoints2[i] = renderer.transformPointBySE2(points2[i], viewExtent);
             }
 
             points = sePoints;

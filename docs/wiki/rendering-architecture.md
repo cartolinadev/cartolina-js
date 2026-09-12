@@ -27,12 +27,16 @@ shader programs, render targets, renderer-local camera data, draw
 commands, and state needed to issue rendering work.
 
 `Renderer.initFrame()` is the frame entry point for renderer-owned
-runtime state. It reads the current `Map`, updates renderer caches,
-updates illumination, and uploads the frame UBO from
-`Map.getSelectionPosition()`. Legacy draw code must not write those
-renderer fields directly. `Renderer.syncCameraState()` recomputes the
-camera-derived caches after `FreezeCameraState` swaps the ambient map
-camera context.
+runtime state. It re-installs the installed map camera in the renderer
+camera and its draw-helper mirrors, updates illumination, and uploads
+the frame UBO with vertical exaggeration at
+`Map.selectionCamera.viewExtent`. The view camera is installed when the
+map loads and stays installed between passes; the elevation pass and
+the freeze frustum capture run under `Map.withSelectionCamera()`, which
+swaps the frozen selection camera in and the view camera back out.
+`Map.withNavigationCamera()` swaps the view camera back in around
+geodata job collection inside that scope. Legacy draw code must not
+write those renderer fields directly.
 
 Frame setup is split by ownership:
 

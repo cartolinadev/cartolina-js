@@ -287,7 +287,7 @@ class Atmosphere {
         if (heightRange) {
 
             const minHeight = this.renderer.map.verticalExaggeration.apply(
-                heightRange[0], map.position);
+                heightRange[0], this.renderer.map.selectionCamera.viewExtent);
 
             solidBodyRadius = math.clamp(
                 1.0 + minHeight / params.bodyMajorRadius,

@@ -51,13 +51,13 @@ export class ColorTerrainSink {
 
         const map = this.map;
         const legacyMap = this.legacyMap;
+        const eye = map.camera.geometry.eye;
 
         // set render target
         map.renderer.gpu.setRenderTarget(this.target);
 
         // draw
-        map.withNavigationCamera(() =>
-            rig.draw(legacyMap.camera.position, maskTexture));
+        map.withNavigationCamera(() => rig.draw(eye, maskTexture));
 
         // update layer credits on the color pass
         this.applyCredits(tile, rig);
@@ -66,8 +66,8 @@ export class ColorTerrainSink {
         if (map.overrides.drawBBoxes && !map.overrides.drawGeodataOnly)
             map.withNavigationCamera(() =>
                 legacyMap.draw.drawTiles.drawTileInfo(
-                    tile, tile.metanode!, legacyMap.camera.position,
-                    tile.surfaceMesh, tile.texelSize));
+                    tile, tile.metanode!, eye, tile.surfaceMesh,
+                    tile.texelSize));
 
         this.recordStatistics(tile);
     }

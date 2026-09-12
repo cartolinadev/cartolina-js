@@ -593,7 +593,7 @@ MapMetanode.prototype.drawBBox = function() {
         
     var bbox = this.bbox2;
     var buffer = this.map.draw.bboxBuffer;
-    var camPos = this.map.camera.position;
+    var camPos = this.map.outerMap.camera.geometry.eye;
     var renderer = this.map.renderer;
     var prog = renderer.progBBox2;
 

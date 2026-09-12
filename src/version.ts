@@ -2,5 +2,5 @@
 // Do not edit manually.
 
 export default function getVersion(): string {
-    return '2.60.7-feature_vector_tiles.b65b5d24';
+    return '2.60.29-feature_camera_model.cbb1d758';
 }

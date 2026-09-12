@@ -73,20 +73,19 @@ Methods already promoted to `Viewer`:
 
 | Method | |
 |---|---|
-| `.getHitCoords(x, y, mode)` | `Viewer` ✓ |
-| `.convertCoordsFromNavToCanvas(pos, mode)` | `Viewer` ✓ |
+| `.getHitCoords(x, y, mode)` | `Viewer` ✓ (the mode is now `'datum'` or `'terrain'`) |
+| `.convertCoordsFromNavToCanvas(pos, mode)` | `Viewer` ✓ (same mode change) |
+| `.getPosition()` / `.setPosition(pos)` | `Viewer` ✓, on the position array; `Viewer.getCamera()` / `jumpTo()` expose the camera definition itself |
 | `.getView()` / `.setView()` / named views | removed with the mapConfig runtime (rfc11); named views convert to visibility profiles applied through `Viewer.applyVisibilityProfile()` |
+| `.movePositionCoordsTo(pos, azimuth, dist)` | removed; `Map.camera.pan()` moves the live camera |
+| `.convertPositionHeightMode(pos, mode)` | removed; `Map.camera.setAltitudeRef()` / `withAltitudeRef()` |
+| `.getPositionCameraCoords(posArray, mode)` | removed; `Map.camera.geometry.eye` is the eye in physical coordinates |
 
 Methods that currently exist on the legacy map object only:
 
 | Method | Notes |
 |---|---|
-| `.getPosition()` | Position camera / nav query |
-| `.setPosition(pos)` | |
 | `.redraw()` | |
-| `.movePositionCoordsTo(pos, azimuth, dist)` | Pan helper |
-| `.convertPositionHeightMode(pos, mode)` | Fix / float conversion |
-| `.getPositionCameraCoords(posArray, mode)` | Camera world coords |
 | `.getReferenceFrame()` | Reference frame metadata |
 | `.getSrsInfo(srs)` | SRS metadata |
 | `.getStats()` | Render performance stats |
@@ -96,7 +95,7 @@ Methods that currently exist on the legacy map object only:
 | `.createGeodata()` | Returns a geodata builder |
 | `.addSource(id, spec)` / `.addLayer(spec)` | Add a vector overlay |
 | `.removeLayer(id)` / `.removeSource(id)` | Remove a vector overlay |
-| `.generateTrajectory(from, to, opts)` | Fly-to animation |
+| `.generateTrajectory(target, opts)` | Fly-to animation from the current camera; `Viewer.flyTo()` covers the mapy.com use |
 `getCurrentGeometry` was specifically checked: it is **not** called
 by the mapy.com integration.
 

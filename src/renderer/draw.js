@@ -443,7 +443,7 @@ RendererDraw.prototype.getTextSize = function(size, text) {
 };
 
 
-RendererDraw.prototype.drawGpuJobs = function(position) {
+RendererDraw.prototype.drawGpuJobs = function(viewExtent) {
     var gpu = this.gpu;
     var gl = this.gl;
     var renderer = this.renderer;
@@ -532,7 +532,7 @@ RendererDraw.prototype.drawGpuJobs = function(position) {
                 for (j = 0; j < lj; j++) {
                     if (buffer[j].advancedHit) {
                         this.drawGpuJob(gpu, gl, renderer, buffer[j], screenPixelSize,
-                                        true, undefined, position);
+                                        true, undefined, viewExtent);
                     }
                 }
             } else {
@@ -543,7 +543,7 @@ RendererDraw.prototype.drawGpuJobs = function(position) {
                     var job = buffer[j];
                     if (job.hitable) {
                         this.drawGpuJob(gpu, gl, renderer, job, screenPixelSize,
-                                        undefined, undefined, position);
+                                        undefined, undefined, viewExtent);
                         if (job.advancedHit) {
                             renderer.advancedPassNeeded = true;
                         }
@@ -558,7 +558,7 @@ RendererDraw.prototype.drawGpuJobs = function(position) {
  
                 job = buffer[j];
                 this.drawGpuJob(gpu, gl, renderer, job, screenPixelSize,
-                                undefined, undefined, position);
+                                undefined, undefined, viewExtent);
             }
 
             /*if (logDebugInfo) {
@@ -574,19 +574,19 @@ RendererDraw.prototype.drawGpuJobs = function(position) {
         if (renderer.gmapIndex > 0) {
             switch(renderer.gmapUseVersion) {
                 case 1: //scr-count4
-                    processGMap(gpu, gl, renderer, screenPixelSize, this, position);
+                    processGMap(gpu, gl, renderer, screenPixelSize, this, viewExtent);
                     break;
                 case 2:  //scr-count5
-                    processGMap4(gpu, gl, renderer, screenPixelSize, this, position);
+                    processGMap4(gpu, gl, renderer, screenPixelSize, this, viewExtent);
                     break;
                 case 3: //scr-count6
-                    processGMap5(gpu, gl, renderer, screenPixelSize, this, position);
+                    processGMap5(gpu, gl, renderer, screenPixelSize, this, viewExtent);
                     break;
                 case 4: //scr-count7
-                    processGMap6(gpu, gl, renderer, screenPixelSize, this, position);
+                    processGMap6(gpu, gl, renderer, screenPixelSize, this, viewExtent);
                     break;
                 case 5: //scr-count8
-                    processGMap7(gpu, gl, renderer, screenPixelSize, this, position);
+                    processGMap7(gpu, gl, renderer, screenPixelSize, this, viewExtent);
                     break;
             }
             renderer.gmapIndex = 0;
@@ -773,18 +773,18 @@ RendererDraw.prototype.drawGpuJobs = function(position) {
                                         sjob.updatePos = job.updatePos;
                                         sjob.mvp = job.mvp;
                                         sjob.mv = job.mv;
-                                        this.drawGpuSubJob(gpu, gl, renderer, screenPixelSize, sjob.lastSubJob, fade, position);
+                                        this.drawGpuSubJob(gpu, gl, renderer, screenPixelSize, sjob.lastSubJob, fade, viewExtent);
                                     }
                                 }
 
                                 break;
 
                             case vts.JOB_LINE_LABEL:
-                                this.drawGpuSubJobLineLabel(gpu, gl, renderer, screenPixelSize, job.lastSubJob, fade, position);
+                                this.drawGpuSubJobLineLabel(gpu, gl, renderer, screenPixelSize, job.lastSubJob, fade, viewExtent);
                                 break;
 
                             default:
-                                this.drawGpuSubJob(gpu, gl, renderer, screenPixelSize, job.lastSubJob, fade, position);
+                                this.drawGpuSubJob(gpu, gl, renderer, screenPixelSize, job.lastSubJob, fade, viewExtent);
                                 break;
                         }
 
@@ -816,18 +816,18 @@ RendererDraw.prototype.drawGpuJobs = function(position) {
                             sjob.updatePos = job.updatePos;
                             sjob.mvp = job.mvp;
                             sjob.mv = job.mv;
-                            this.drawGpuSubJob(gpu, gl, renderer, screenPixelSize, sjob.lastSubJob, job.fade, position);
+                            this.drawGpuSubJob(gpu, gl, renderer, screenPixelSize, sjob.lastSubJob, job.fade, viewExtent);
                         }
                     }
 
                 break;
 
                 case vts.JOB_LINE_LABEL:
-                    this.drawGpuSubJobLineLabel(gpu, gl, renderer, screenPixelSize, job.lastSubJob, job.fade, position);
+                    this.drawGpuSubJobLineLabel(gpu, gl, renderer, screenPixelSize, job.lastSubJob, job.fade, viewExtent);
                     break;
 
                 default:
-                    this.drawGpuSubJob(gpu, gl, renderer, screenPixelSize, job.lastSubJob, job.fade, position);
+                    this.drawGpuSubJob(gpu, gl, renderer, screenPixelSize, job.lastSubJob, job.fade, viewExtent);
                     break;
             }
 
@@ -884,7 +884,7 @@ RendererDraw.prototype.paintGL = function() {   //remove this??
 };
 
 
-RendererDraw.prototype.processNoOverlap = function(renderer, job, pp, p1, p2, camVec, l, stickShift, texture, files, color, position) {
+RendererDraw.prototype.processNoOverlap = function(renderer, job, pp, p1, p2, camVec, l, stickShift, texture, files, color, viewExtent) {
     var res = { 
         exit: true
     };
@@ -980,7 +980,7 @@ RendererDraw.prototype.processNoOverlap = function(renderer, job, pp, p1, p2, ca
         }
 
         if (job.type == vts.JOB_LINE_LABEL) {
-            if (!renderer.rmap.addLineLabel(job.lastSubJob, position)) {
+            if (!renderer.rmap.addLineLabel(job.lastSubJob, viewExtent)) {
                 //renderer.rmap.storeRemovedLineLabel(job.lastSubJob);
                 return res;
             }
@@ -1043,10 +1043,10 @@ RendererDraw.prototype.processNoOverlap = function(renderer, job, pp, p1, p2, ca
     return res;
 }
 
-RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixelSize, advancedHitPass, ignoreFilters, position) {
+RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixelSize, advancedHitPass, ignoreFilters, viewExtent) {
 
     if (arguments.length !== 8)
-        throw new Error('function now requires current position');
+        throw new Error('function now requires the view extent');
 
     if (!job.ready) {
         return;
@@ -1179,7 +1179,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
 
         if (useSuperElevation) {
             var m = this.mBuffer;
-            var se = renderer.getSuperElevation(position);
+            var se = renderer.getSuperElevation(viewExtent);
 
             m[0] = job.bbox.min[0];
             m[1] = job.bbox.min[1];
@@ -1306,7 +1306,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
             prog = advancedHitPass ? job.program2 : renderer.progLine3SE;
 
             var m = this.mBuffer;
-            var se = renderer.getSuperElevation(position);
+            var se = renderer.getSuperElevation(viewExtent);
 
             m[0] = job.bbox.min[0];
             m[1] = job.bbox.min[1];
@@ -1489,7 +1489,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
                 }
             }
 
-            res = this.processNoOverlap(renderer, job, pp, p1, p2, camVec, l, stickShift, texture, files, color, position);
+            res = this.processNoOverlap(renderer, job, pp, p1, p2, camVec, l, stickShift, texture, files, color, viewExtent);
 
             if (res.exit) {
                 return;
@@ -1501,7 +1501,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
                 //l = res.l;
             }
            
-            this.drawGpuSubJobLineLabel(gpu, gl, renderer, screenPixelSize, [job,0,texture,files,color,pp], position);
+            this.drawGpuSubJobLineLabel(gpu, gl, renderer, screenPixelSize, [job,0,texture,files,color,pp], viewExtent);
 
             return;
         }
@@ -1513,7 +1513,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
 
         if (useSuperElevation) {
             var m = this.mBuffer;
-            var se = renderer.getSuperElevation(position);
+            var se = renderer.getSuperElevation(viewExtent);
 
             m[0] = job.bbox.min[0];
             m[1] = job.bbox.min[1];
@@ -1691,7 +1691,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
                 job.seCounter = renderer.seCounter;
 
                 job.center2 = renderer.transformPointBySE(
-                    job.center, position);
+                    job.center, viewExtent);
             }
 
         } else {
@@ -1784,7 +1784,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
 
         if (job.type == vts.JOB_VSPOINT) {
             //TODO: solve switch an call render
-            var viewExtent = renderer.viewExtent;
+            var viewExtent = renderer.mapCamera.viewExtent;
             job.vswitchIndex = 0;
 
             for (i = 0, li = job.vswitch.length; i < li; i++) {
@@ -1805,7 +1805,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
                             sjob.renderCounter = job.renderCounter;
                             sjob.localTilt = localTilt;
                             sjob.id = job.id;
-                            this.drawGpuJob(gpu, gl, renderer, sjob, screenPixelSize, advancedHitPass, ignoreFilters, position);
+                            this.drawGpuJob(gpu, gl, renderer, sjob, screenPixelSize, advancedHitPass, ignoreFilters, viewExtent);
                         }
                     }
 
@@ -1877,7 +1877,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
             //}
         }
 
-        res = this.processNoOverlap(renderer, job, pp, p1, p2, camVec, l, stickShift, texture, files, color, position);
+        res = this.processNoOverlap(renderer, job, pp, p1, p2, camVec, l, stickShift, texture, files, color, viewExtent);
 
         if (res.exit) {
             return;
@@ -2116,7 +2116,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
     return;
 };
 
-RendererDraw.prototype.drawGpuSubJob = function(gpu, gl, renderer, screenPixelSize, subjob, fade, position) {
+RendererDraw.prototype.drawGpuSubJob = function(gpu, gl, renderer, screenPixelSize, subjob, fade, viewExtent) {
     if (!subjob) {
         return;
     }
@@ -2128,7 +2128,7 @@ RendererDraw.prototype.drawGpuSubJob = function(gpu, gl, renderer, screenPixelSi
     if (renderer.useSuperElevation) {
         if (job.seCounter != renderer.seCounter) {
             job.seCounter = renderer.seCounter;
-            job.center2 = renderer.transformPointBySE(job.center, position);
+            job.center2 = renderer.transformPointBySE(job.center, viewExtent);
         }
     } else {
         job.center2 = job.center;
@@ -2289,7 +2289,7 @@ RendererDraw.prototype.drawGpuSubJob = function(gpu, gl, renderer, screenPixelSi
                 texture = subjob2.texture;
             }
 
-            this.drawGpuSubJob(gpu, gl, renderer, screenPixelSize, [subjob2, stickShift, texture, files, color, pp, true, depth, o], fade, position);
+            this.drawGpuSubJob(gpu, gl, renderer, screenPixelSize, [subjob2, stickShift, texture, files, color, pp, true, depth, o], fade, viewExtent);
         }
 
         return;
@@ -2541,7 +2541,7 @@ function q4Slerp(a, b, t, out) {
   return out;
 }
 
-RendererDraw.prototype.drawGpuSubJobLineLabel = function(gpu, gl, renderer, _, subjob, fade, position) {
+RendererDraw.prototype.drawGpuSubJobLineLabel = function(gpu, gl, renderer, _, subjob, fade, viewExtent) {
     if (!subjob) {
         return;
     }
@@ -2555,7 +2555,7 @@ RendererDraw.prototype.drawGpuSubJobLineLabel = function(gpu, gl, renderer, _, s
         if (job.seCounter != renderer.seCounter) {
             job.seCounter = renderer.seCounter;
             job.labelPointsBuffer.id = -1;
-            job.center2 = renderer.transformPointBySE(job.center, position);
+            job.center2 = renderer.transformPointBySE(job.center, viewExtent);
         }
     } else {
         job.center2 = job.center;
@@ -2626,8 +2626,8 @@ RendererDraw.prototype.drawGpuSubJobLineLabel = function(gpu, gl, renderer, _, s
                 var sePoints2 = buffer.points2;
 
                 for(j = 0, lj = points.length; j < lj; j++) {
-                    sePoints[j] = renderer.transformPointBySE2(points[j], position);
-                    sePoints2[j] = renderer.transformPointBySE2(points2[j], position);
+                    sePoints[j] = renderer.transformPointBySE2(points[j], viewExtent);
+                    sePoints2[j] = renderer.transformPointBySE2(points2[j], viewExtent);
                 }
 
                 points = sePoints;
