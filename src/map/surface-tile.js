@@ -417,7 +417,7 @@ MapSurfaceTile.prototype.bboxVisible = function(id, cameraPos, node) {
         }
     }
 
-    return map.renderer.camera.pointsVisible(node.bbox2, cameraPos);
+    return camera.pointsVisible(node.bbox2, cameraPos);
 };
 
 MapSurfaceTile.prototype.getPixelSize = function(bbox, screenPixelSize, cameraPos, worldPos, returnDistance) {
@@ -447,7 +447,7 @@ MapSurfaceTile.prototype.getPixelSize = function(bbox, screenPixelSize, cameraPo
     }
 
     var factor = 0;
-    var camera = this.map.renderer.camera;
+    var camera = this.map.outerMap.selectionCamera;
 
     //find bbox sector
     if (0 < tilePos1y) { //top row - zero means camera position in y
@@ -540,7 +540,8 @@ MapSurfaceTile.prototype.getPixelSize = function(bbox, screenPixelSize, cameraPo
 };
 
 MapSurfaceTile.prototype.getPixelSize3 = function(node, screenPixelSize) {
-    var geometry = this.map.outerMap.selectionCamera.geometry;
+    var camera = this.map.outerMap.selectionCamera;
+    var geometry = camera.geometry;
     var cameraDistance = geometry.eyeDistance;// * factor;
 
     //get angle between tile normal and the eye's geocentric normal
@@ -578,7 +579,7 @@ MapSurfaceTile.prototype.getPixelSize3 = function(node, screenPixelSize) {
         }
     }
 
-    return [this.map.renderer.camera.scaleFactor2(d) * screenPixelSize, d];
+    return [camera.scaleFactor2(d) * screenPixelSize, d];
 };
 
 
@@ -586,8 +587,8 @@ MapSurfaceTile.prototype.updateTexelSize = function() {
     var pixelSize, factor, v, p;
     var map = this.map;
     var draw = map.draw;
-    var camera = map.renderer.camera;
-    var geometry = map.outerMap.selectionCamera.geometry;
+    var camera = map.outerMap.selectionCamera;
+    var geometry = camera.geometry;
     var texelSizeFit = draw.texelSizeFit;
     var node = this.metanode;
     var cameraPos = geometry.eye;
@@ -603,8 +604,8 @@ MapSurfaceTile.prototype.updateTexelSize = function() {
             screenPixelSize = draw.ndcToScreenPixel * ((node.bbox ? node.bbox.maxSize : node.bboxMaxSize) / node.displaySize);
         }
 
-        if (camera.ortho) {
-            var height = camera.getViewHeight();
+        if (camera.viewport.ortho) {
+            var height = camera.viewExtent;
             pixelSize = [(screenPixelSize*2.0) / height, height];
         } else {
 

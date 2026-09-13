@@ -3,6 +3,27 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-13 — The renderer camera dissolved into the map camera
+
+Goal: one camera object. The legacy renderer `Camera` in
+`src/renderer/camera.js` is deleted. `MapCamera.geometry` carries the
+modelview, projection and mvp matrices with their inverses, the frustum
+planes and the float32 uniform copies, and the camera answers the
+visibility and scale queries the renderer camera used to. The camera
+gains a viewport: the aspect ratio and height of the canvas, set by
+`Map.tick`, and the inspector's orthographic toggle. A clone keeps it.
+
+The renderer keeps `mapCamera`, the camera the passes draw from. It is
+the view camera from load on; `Map.withSelectionCamera` swaps the frozen
+clone in for the elevation pass and the frustum capture. The colour
+frame swaps nothing: draw sites read `renderer.mapCamera.geometry`, tile
+selection reads `Map.selectionCamera`, and `withNavigationCamera` and
+the renderer's position mirrors are gone. The geodata hitmap draws from
+the view camera, so hover hit tests match the picture in freeze mode.
+`getScreenRay` reads the cached inverse matrices instead of inverting
+the projection in place, which is what its refresh hack worked around.
+Backlog 22 is archived.
+
 ## 2026-09-12 — One map camera: definition, terrain, geometry
 
 Goal: give the camera one owner. `MapPosition`, the legacy `MapCamera`

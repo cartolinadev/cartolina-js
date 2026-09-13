@@ -162,9 +162,8 @@ clearing the job buffer:
 renderer.draw.clearJobBuffer();
 ```
 
-Then terrain traversal and free-layer traversal run inside
-`Map.withSelectionCamera()`. For each `geodata-tiles` free layer,
-`layer.tree.draw()` descends the tile tree.
+Then terrain traversal and free-layer traversal run. For each
+`geodata-tiles` free layer, `layer.tree.draw()` descends the tile tree.
 
 ### LOD selection
 
@@ -201,12 +200,12 @@ buffer path is the same once the `MapGeodataView` is ready.
 
 ### Camera contexts
 
-Tile selection and job collection run under `Map.withSelectionCamera()`.
-The final `drawGpuJobs()` call runs with the view camera installed but
-receives `Map.selectionCamera.viewExtent` as an argument. This keeps
-scale-dependent computations tied to the tile-selection camera, not
-the view camera, which matters when the freeze diagnostic separates
-the two.
+Tile selection culls and sizes tiles with `Map.selectionCamera`. Job
+collection and the final `drawGpuJobs()` call use the view camera,
+`renderer.mapCamera`, for the eye and the matrices, and receive
+`Map.selectionCamera.viewExtent` for scale-dependent computations. This
+keeps those tied to the tile-selection camera, not the view camera,
+which matters when the freeze diagnostic separates the two.
 
 ---
 

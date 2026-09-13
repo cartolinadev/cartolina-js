@@ -836,31 +836,30 @@ class Map {
 
     /**
      * Runs `callback` with the selection camera installed in the
-     * renderer, so its culling and projection helpers see the frozen
-     * view. Restores `camera` afterwards. Calls `callback` with no swap
-     * while freeze mode is inactive.
+     * renderer as the camera to draw from, and the view camera restored
+     * afterwards. Calls `callback` with no swap while freeze mode is
+     * inactive.
      *
      * @param callback  code to run under the selection camera
      * @returns the value returned by `callback`
      */
     withSelectionCamera<T>(callback: () => T): T {
 
-        return this.withInstalledCamera(this.selectionCamera_, callback);
-    }
+        const selection = this.selectionCamera_;
+        if (!selection) return callback();
 
-    /**
-     * Runs `callback` with the view camera installed in the renderer,
-     * inside a selection scope: geodata jobs are collected and drawn
-     * relative to the view camera's eye. Calls `callback` with no swap
-     * while freeze mode is inactive.
-     *
-     * @param callback  code to run under the view camera
-     * @returns the value returned by `callback`
-     */
-    withNavigationCamera<T>(callback: () => T): T {
+        const renderer = this.renderer;
 
-        return this.withInstalledCamera(
-            this.selectionCamera_ ? this.camera : null, callback);
+        renderer.installCamera(selection);
+
+        try {
+
+            return callback();
+
+        } finally {
+
+            renderer.installCamera(this.camera);
+        }
     }
 
     // -----------------------------------------------------------------
@@ -1078,6 +1077,13 @@ class Map {
             legacyMap.markDirty();
         }
 
+        // the camera projects for the canvas
+        const canvasSize = this.renderer.gpu.canvasRenderTarget.apparentSize;
+        camera.setViewport({
+            aspect: canvasSize[0] / canvasSize[1],
+            height: canvasSize[1],
+        });
+
         const dirty = legacyMap.dirty || legacyMap.dirtyCountdown > 0;
 
         // fps clock starts
@@ -1186,36 +1192,31 @@ class Map {
         gpu.setState(mapDraw.drawTileState);
         if (this.overrides.drawEarth) {
 
-            this.withSelectionCamera(() => {
+            // draw mesh tiles
+            if (this.surfaceList().length > 0) this.drawColorTerrain();
 
-                // draw mesh tiles
-                if (this.surfaceList().length > 0) {
-                    this.drawColorTerrain();
-                }
+            // draw free layers
+            const freeLayers = legacyMap.freeLayerSequence;
+            for (let i = 0; i < freeLayers.length; i++) {
 
-                // draw free layers
-                const freeLayers = legacyMap.freeLayerSequence;
-                for (let i = 0; i < freeLayers.length; i++) {
+                const layer = freeLayers[i];
 
-                    const layer = freeLayers[i];
+                if (!labelsEnabled) continue;
 
-                    if (!labelsEnabled) continue;
+                if (layer.ready && layer.tree
+                    && layer.stylesheet
+                    && layer.stylesheet.isReady()) {
 
-                    if (layer.ready && layer.tree
-                        && layer.stylesheet
-                        && layer.stylesheet.isReady()) {
-
-                        if (layer.type === 'vector') {
-                            // monolithic geodata job collection
-                            mapDraw.drawMonoliticGeodata(layer);
-                        } else {
-                            // Tiled geodata only collects jobs; labels and
-                            // icons are drawn after terrain.
-                            layer.tree.draw();
-                        }
+                    if (layer.type === 'vector') {
+                        // monolithic geodata job collection
+                        mapDraw.drawMonoliticGeodata(layer);
+                    } else {
+                        // Tiled geodata only collects jobs; labels and
+                        // icons are drawn after terrain.
+                        layer.tree.draw();
                     }
                 }
-            });
+            }
 
         } // if (this.overrides.drawEarth)
 
@@ -1690,33 +1691,6 @@ class Map {
     // -----------------------------------------------------------------
     // Private helpers
     // -----------------------------------------------------------------
-
-    /**
-     * Runs `callback` with `camera` installed in the renderer and the
-     * previously installed camera restored afterwards; a null camera
-     * runs the callback with no swap.
-     */
-    private withInstalledCamera<T>(
-        camera: MapCamera | null,
-        callback: () => T,
-    ): T {
-
-        if (!camera) return callback();
-
-        const renderer = this.renderer;
-        const installed = renderer.mapCamera;
-
-        renderer.installCamera(camera);
-
-        try {
-
-            return callback();
-
-        } finally {
-
-            renderer.installCamera(installed);
-        }
-    }
 
     /** Frame-loop entry: ticks, then schedules the next frame. */
     private onUpdate_(): void {

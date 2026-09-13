@@ -104,7 +104,7 @@ MapConvert.prototype.getCanvasCoords = function(
     }
 
     return this.renderer.project2(
-        worldPos, this.renderer.camera.getMvpMatrix());
+        worldPos, this.map.outerMap.camera.geometry.mvp);
 };
 
 

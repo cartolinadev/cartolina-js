@@ -407,7 +407,9 @@ RendererRMap.prototype.addLineLabel = function(subjob, viewExtent) {
     var margin = job.noOverlap ? job.noOverlap[0] : 1;
 
     var targetSize = job.labelSize * 0.5; 
-    var sizeFactor = renderer.camera.scaleFactor2(subjob[5][3])*0.5*renderer.apparentSize[1]*(renderer.apparentSize[0]/renderer.apparentSize[1]);
+    var sizeFactor = renderer.mapCamera.scaleFactor2(subjob[5][3]) * 0.5
+        * renderer.apparentSize[1]
+        * (renderer.apparentSize[0] / renderer.apparentSize[1]);
     var pointsIndex = subjob[9];
     var labelPoints = job.labelPoints;
     var labelIndex = job.labelIndex;
@@ -479,7 +481,9 @@ RendererRMap.prototype.addLineLabel = function(subjob, viewExtent) {
         pp[2] = p[2] + (p2[2] - p[2]) * labelMorph;
         r = (p[3] + (p2[3] - p[3]) * labelMorph)*sizeFactor*margin;
 
-        pp = renderer.project2(pp, renderer.camera.mvp, renderer.cameraPosition, true);
+        pp = renderer.project2(pp,
+            renderer.mapCamera.geometry.mvp,
+            renderer.mapCamera.geometry.eye, true);
 
         if (pp[0] > x2) x2 = pp[0];
         if (pp[1] > y2) y2 = pp[1];

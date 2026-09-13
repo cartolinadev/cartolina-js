@@ -56,22 +56,19 @@ MapDraw.prototype.initFrame = function() {
 
 
 MapDraw.prototype.drawGeodataHitmap = function() {
-    this.map.outerMap.withSelectionCamera(function() {
+    var viewExtent = this.map.outerMap.selectionCamera.viewExtent;
 
-        var viewExtent = this.map.outerMap.selectionCamera.viewExtent;
+    this.renderer.gpu.setState(this.drawTileState);
+    this.renderer.beginPass('geo');
+    this.renderer.draw.drawGpuJobs(viewExtent);
 
-        this.renderer.gpu.setState(this.drawTileState);
-        this.renderer.beginPass('geo');
+    if (this.renderer.advancedPassNeeded) {
+        this.renderer.beginPass('geo2');
         this.renderer.draw.drawGpuJobs(viewExtent);
+    }
 
-        if (this.renderer.advancedPassNeeded) {
-            this.renderer.beginPass('geo2');
-            this.renderer.draw.drawGpuJobs(viewExtent);
-        }
-
-        this.renderer.beginPass('base');
-        this.map.geoHitMapDirty = false;
-    }.bind(this));
+    this.renderer.beginPass('base');
+    this.map.geoHitMapDirty = false;
 };
 
 MapDraw.prototype.areDrawCommandsReady = function(commands, priority, doNotLoad, doNotCheckGpu) {
@@ -123,7 +120,7 @@ MapDraw.prototype.drawMonoliticGeodata = function(surface) {
     }
 
     var selection = this.map.outerMap.selectionCamera;
-    var visible = this.renderer.camera.bboxVisible(
+    var visible = selection.bboxVisible(
         surface.extents, selection.geometry.eye);
 
     if (!visible) return;
@@ -167,10 +164,8 @@ MapDraw.prototype.drawMonoliticGeodata = function(surface) {
                 }
             }
 
-            this.map.outerMap.withNavigationCamera(function() {
-                surface.monoGeodataView.draw(
-                    this.map.outerMap.camera.geometry.eye);
-            }.bind(this));
+            surface.monoGeodataView.draw(
+                this.map.outerMap.camera.geometry.eye);
         }
     }
 };

@@ -811,10 +811,7 @@ Map.prototype.getScreenDepth = function(
 
     } else {
 
-        if (this.hitMapDirty) {
-            this.outerMap.updateDepthHitmap();
-            this.renderer.camera.update();
-        }
+        if (this.hitMapDirty) this.outerMap.updateDepthHitmap();
 
         var res = this.renderer.getDepth(
             screenX, screenY, dilate, coordinateSpace);
@@ -1114,7 +1111,8 @@ Map.prototype.tickDeferredEvents = function() {
     if (this.clickEvent == null && this.hoverEvent == null) return;
 
     var renderer = this.renderer;
-    var camPos = renderer.cameraPosition;
+    var geometry = renderer.mapCamera.geometry;
+    var camPos = geometry.eye;
     var p, result;
 
     if (this.hoverEvent != null) {
@@ -1134,7 +1132,7 @@ Map.prototype.tickDeferredEvents = function() {
                 var payload = {
                     'feature': event[1][0],
                     'canvas-coords': renderer.project2(
-                        event[1][1], renderer.camera.mvp, camPos),
+                        event[1][1], geometry.mvp, camPos),
                     'physical-coords': [
                         p[0] + camPos[0],
                         p[1] + camPos[1],
@@ -1158,7 +1156,7 @@ Map.prototype.tickDeferredEvents = function() {
             this.bus.emit('geo-feature-hover', {
                 'feature': result[0][0],
                 'canvas-coords': renderer.project2(
-                    result[0][1], renderer.camera.mvp, camPos),
+                    result[0][1], geometry.mvp, camPos),
                 'physical-coords': [
                     p[0] + camPos[0],
                     p[1] + camPos[1],
@@ -1186,7 +1184,7 @@ Map.prototype.tickDeferredEvents = function() {
             this.bus.emit('geo-feature-click', {
                 'feature': result[0][0],
                 'canvas-coords': renderer.project2(
-                    result[0][1], renderer.camera.mvp, camPos),
+                    result[0][1], geometry.mvp, camPos),
                 'physical-coords': [
                     p[0] + camPos[0],
                     p[1] + camPos[1],

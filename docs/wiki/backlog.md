@@ -1317,43 +1317,6 @@ RGBA8 carry-error path as the cause of the horizon dead strip.
 
 ---
 
-<a id="backlog-22"></a>
-## 22. REFACTOR: pass explicit draw contexts
-
-**Opened:** 2026-05-24
-**Status:** open
-
-### Goal
-
-Replace the freeze-mode `withSelectionCamera` and
-`withNavigationCamera` bridge with explicit draw context parameters once
-legacy camera and position reads are removed from the draw code.
-
-### Target shape
-
-Draw code should receive the context it needs instead of installing it
-by mutating `map.position`, `MapCamera`, `Renderer.camera`, and renderer
-camera mirrors. A frame should make the two roles explicit:
-
-- `view`: the camera and position used to render the final image.
-- `selection`: the camera and position used for tile selection, culling,
-  depth sampling, and scale-dependent vertical exaggeration.
-
-Freeze mode then becomes a context choice:
-
-```ts
-const view = map.navigationContext();
-const selection = freeze.active ? freeze.selectionContext() : view;
-
-drawFrame({ view, selection });
-```
-
-Final terrain and geodata rendering must preserve the existing hybrid
-semantics: draw from `view`, but derive vertical exaggeration from
-`selection`.
-
----
-
 <a id="backlog-16"></a>
 ## 16. REFACTOR: replace `gpu.setState` with per-method GL state push/pop
 

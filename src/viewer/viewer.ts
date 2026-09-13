@@ -735,11 +735,7 @@ class Viewer {
 
         // The refresh comes first so the copy read below and the camera
         // projected against are the same one.
-        if (map.hitMapDirty) {
-
-            this.map_.updateDepthHitmap();
-            renderer.camera.update();
-        }
+        if (map.hitMapDirty) this.map_.updateDepthHitmap();
 
         const hitmapCamera = renderer.depthHitmapCamera;
         if (!hitmapCamera) return null;

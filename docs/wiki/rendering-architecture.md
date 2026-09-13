@@ -23,20 +23,22 @@ as `map.js`, `draw.js`, and `surface-tree.js` are being absorbed into
 `Map` and supporting TypeScript files as feature work touches them.
 
 `Renderer` stays separate. It owns the WebGL2 context, GPU resources,
-shader programs, render targets, renderer-local camera data, draw
-commands, and state needed to issue rendering work.
+shader programs, render targets, draw commands, and state needed to
+issue rendering work. It has no camera of its own: the matrices,
+frustum planes and scale factors a draw needs are `MapCamera.geometry`
+and the camera's visibility and scale queries.
 
 `Renderer.initFrame()` is the frame entry point for renderer-owned
-runtime state. It re-installs the installed map camera in the renderer
-camera and its draw-helper mirrors, updates illumination, and uploads
-the frame UBO with vertical exaggeration at
+runtime state. It refreshes the draw-helper mirrors of the installed map
+camera, updates illumination, and uploads the frame UBO with the
+installed camera's matrices and vertical exaggeration at
 `Map.selectionCamera.viewExtent`. The view camera is installed when the
-map loads and stays installed between passes; the elevation pass and
-the freeze frustum capture run under `Map.withSelectionCamera()`, which
-swaps the frozen selection camera in and the view camera back out.
-`Map.withNavigationCamera()` swaps the view camera back in around
-geodata job collection inside that scope. Legacy draw code must not
-write those renderer fields directly.
+map loads and stays installed between passes; draw sites read it as
+`renderer.mapCamera`. The elevation pass and the freeze frustum capture
+run under `Map.withSelectionCamera()`, which swaps the frozen selection
+camera in and the view camera back out. Tile selection reads
+`Map.selectionCamera` directly and needs no swap. Legacy draw code must
+not write those renderer fields directly.
 
 Frame setup is split by ownership:
 

@@ -9,7 +9,6 @@ import GpuDevice from './gpu/device';
 import GpuProgram from './gpu/program';
 import GpuTexture from './gpu/texture';
 import GpuFont from './gpu/font';
-import Camera from './camera';
 import RenderInit from './init';
 import RenderDraw from './draw';
 import RendererRMap from './rmap';
@@ -192,10 +191,8 @@ export class Renderer {
     dirty = true;
 
     gpu!: GpuDevice;
-    camera!: Camera;
 
-    /** The map camera the renderer camera and its mirrors are set
-     * from; see `installCamera`. */
+    /** The map camera the passes draw from; see `installCamera`. */
     mapCamera!: MapCamera;
 
     drawTileMatrix = mat4.create();
@@ -359,8 +356,6 @@ export class Renderer {
 
     bitmaps: { [key: string] : any } = {};  // array of GpuTextures, used from gpugroup and geodata
 
-    cameraPosition = [0,0,0];
-    cameraOrientation = [0,0,0];
     cameraTiltFator = 1;
     cameraViewExtent = 1;
     cameraViewExtent2 = 1;
@@ -398,9 +393,6 @@ constructor(map: Map, div: HTMLElement, config: Readonly<viewerConfig.ViewerConf
     this.config = config; // || {};
     this.map = map;
     this.div = div;
-
-    // device
-    this.camera = new Camera(this, 45, 2, 1200000.0);
 
     this.labelFreeMargins = config.mapLabelFreeMargins;
     this.hitmapSize = config.mapDMapSize;
@@ -944,18 +936,11 @@ initFrame(): void {
 }
 
 /**
- * Sets the renderer camera and the draw helpers' camera mirrors from a
- * map camera, without uploading the frame UBO. `Map.withSelectionCamera`
+ * Sets the map camera the passes draw from and the draw helpers' camera
+ * mirrors, without uploading the frame UBO. `Map.withSelectionCamera`
  * swaps the selection camera in and the view camera back out with it.
  */
 installCamera(camera: MapCamera): void {
-
-    const geometry = camera.geometry;
-
-    this.camera.setRotationMatrix(geometry.rotation as number[]);
-    this.camera.setViewHeight(camera.viewExtent);
-    this.camera.setPosition([0, 0, 0]);
-    this.camera.setParams(camera.fovy * 0.5, geometry.near, geometry.far);
 
     this.mapCamera = camera;
     this.syncCameraState();
@@ -970,8 +955,6 @@ syncCameraState(): void {
     const camera = this.mapCamera;
     const geometry = camera.geometry;
 
-    this.cameraPosition = geometry.eye;
-    this.cameraOrientation = [camera.yaw, camera.pitch, camera.roll];
     this.cameraTiltFator = Math.cos(math.radians(camera.pitch));
     this.cameraViewExtent = camera.viewExtent;
     this.cameraViewExtent2 = Math.pow(
@@ -1025,8 +1008,8 @@ updateBuffers(viewExtent: number) {
     let data: {[key:string]: any} = {};
 
     // obtain the data: matrices
-    data.view = this.camera.getModelviewFMatrix();
-    data.projection = this.camera.getProjectionFMatrix();
+    data.view = geometry.modelview32;
+    data.projection = geometry.projection32;
 
     // obtain the data: body params and vertical exaggeration
     let se = this.map.verticalExaggeration.vaParams(viewExtent);
@@ -1055,8 +1038,7 @@ updateBuffers(viewExtent: number) {
         illumvec = vec3.create() as math.vec3;
         lightDir = vec3.create() as math.vec3;
 
-        mat4.multiplyVec3_(
-            this.camera.getModelviewMatrixInverse(), illumvecVC, illumvec);
+        mat4.multiplyVec3_(geometry.modelviewInverse, illumvecVC, illumvec);
         vec3.negate(illumvec, lightDir);
 
         data.lightDirection = lightDir;
@@ -1227,13 +1209,14 @@ private calcEcefCamParams(): [math.mat4, math.mat4, math.vec3] {
     // as noted elsewhere, the renderer world coordinates are not
     // true physical world coordinates - they are translated relative to
     // camera center to avoid quantization errors. Hence this.
-    const eye = this.mapCamera.geometry.eye;
+    const geometry = this.mapCamera.geometry;
+    const eye = geometry.eye;
 
     let view2ecef = mat4.translate(mat4.identity(mat4.create()), eye);
     let clip2ecef = [...view2ecef];
 
-    mat4.multiply(view2ecef, this.camera.modelviewinverse);
-    mat4.multiply(clip2ecef, this.camera.mvpinverse);
+    mat4.multiply(view2ecef, geometry.modelviewInverse);
+    mat4.multiply(clip2ecef, geometry.mvpInverse);
 
     return [view2ecef as math.mat4, clip2ecef as math.mat4, eye];
 }
@@ -1283,24 +1266,17 @@ ensureCanvasRenderTarget(): boolean {
     return true;
 }
 
-/** Set projection matrices from the logical size of the active render
- *  target. Updates two coupled pieces of state:
- *  - camera aspect ratio (width / height), which drives the 3D scene
- *    perspective matrix
- *  - `imageProjectionMatrix`, the column-major orthographic matrix that
- *    maps 2D draw-helper coordinates to NDC
- *
- *  The absolute dimensions matter for `imageProjectionMatrix` (scale
+/** Set `imageProjectionMatrix`, the column-major orthographic matrix
+ *  that maps 2D draw-helper coordinates to NDC, from the logical size of
+ *  the active render target. The absolute dimensions matter (scale
  *  factors are 2/width and 2/height), not just the ratio.
  *
  *  Called only from the base canvas pass. Auxiliary passes deliberately
- *  skip it so the camera aspect stays locked to the canvas view even
+ *  skip it so the image projection stays that of the canvas view even
  *  when the framebuffer has a different size. */
 private setProjection(size: Readonly<Size2>) {
 
     let [width, height] = size;
-
-    this.camera.setAspect(width / height);
 
     var m = new Float32Array(16);
 
@@ -1688,41 +1664,25 @@ getScreenRay(
     screenY: number,
     coordinateSpace: Renderer.CoordinateSpace = 'layout',
 ) {
-    if (this.camera == null) {
-        return [0,0,1.0];
-    }
+    if (!this.mapCamera) return [0, 0, 1.0];
 
-    this.camera.dirty = true; //???? why is projection matrix distored so I have to refresh
-
+    const geometry = this.mapCamera.geometry;
     const inputSize = this.coordinateSpaceSize(coordinateSpace);
     var x = (2.0 * screenX) / inputSize[0] - 1.0;
     var y = 1.0 - (2.0 * screenY) / inputSize[1];
-    
-    var rayNormalizeDeviceSpace = [x, y, 1.0];
 
-    var rayClipCoords = [rayNormalizeDeviceSpace[0], rayNormalizeDeviceSpace[1], -1.0, 1.0];
+    var rayClipCoords = [x, y, -1.0, 1.0];
 
-    var invProjection = mat4.create();
-    invProjection = mat4.inverse(this.camera.getProjectionMatrix());
-
-    //console.log("--" + JSON.stringify(rayClipCoords));
-    //console.log("----" + JSON.stringify(invProjection));
-
-    var rayEye = [0,0,0,0];
-    mat4.multiplyVec4(invProjection, rayClipCoords, rayEye); //inverse (projectionmatrix) * rayClipCoords;
+    // the ray in view space, pointing forward
+    var rayEye = [0, 0, 0, 0];
+    mat4.multiplyVec4(geometry.projectionInverse, rayClipCoords, rayEye);
     rayEye[2] = -1.0;
     rayEye[3] = 0.0;
 
-    var invView = mat4.create();
-    invView = mat4.inverse(this.camera.getModelviewMatrix());
+    var rayWorld = [0, 0, 0, 0];
+    mat4.multiplyVec4(geometry.modelviewInverse, rayEye, rayWorld);
 
-    var rayWorld = [0,0,0,0];
-    mat4.multiplyVec4(invView, rayEye, rayWorld); //inverse (projectionmatrix) * rayClipCoords;
-
-    // don't forget to normalise the vector at some point
-    rayWorld = vec3.normalize([rayWorld[0], rayWorld[1], rayWorld[2]]); //normalise (raywor);
-
-    return rayWorld;
+    return vec3.normalize([rayWorld[0], rayWorld[1], rayWorld[2]]);
 };
 
 
@@ -1787,7 +1747,6 @@ beginPass(
         gl.clearColor(0.0, 0.0, 0.0, 1.0);
 
         this.setProjection(canvasTarget.apparentSize);
-        this.camera.update();
         this.onlyDepth = false;
         this.onlyHitLayers = false;
         this.onlyAdvancedHitLayers = false;
@@ -1805,7 +1764,6 @@ beginPass(
 
         gl.enable(gl.DEPTH_TEST);
 
-        this.camera.update();
         this.onlyDepth = true;
         this.onlyHitLayers = false;
         this.onlyAdvancedHitLayers = false;
@@ -1831,7 +1789,6 @@ beginPass(
         this.onlyHitLayers = true;
         this.advancedPassNeeded = false;
         this.onlyAdvancedHitLayers = (type == 'geo2');
-        this.camera.update();
         break;
     }
 
@@ -1855,7 +1812,9 @@ hitTest(
 
     //get screen ray
     var screenRay = this.getScreenRay(screenX, screenY, coordinateSpace);
-    var cameraPos = this.camera.getPosition();
+
+    // hit positions are relative to the eye, where the camera sits
+    var cameraPos = [0, 0, 0];
 
     //probably not needed
     //if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE) {  
@@ -1903,11 +1862,12 @@ hitTest(
  */
 recordHitmapCamera(): void {
 
-    const position = this.mapCamera.geometry.eye;
+    const geometry = this.mapCamera.geometry;
+    const position = geometry.eye;
 
     this.hitmapCamera = {
         position: [position[0], position[1], position[2]],
-        mvp: Array.from(this.camera.mvp) as math.mat4,
+        mvp: Array.from(geometry.mvp) as math.mat4,
     };
 }
 

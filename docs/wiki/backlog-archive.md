@@ -5,6 +5,51 @@ closed for another reason (superseded, promoted to an RFC, subsumed by another
 change). Entries keep the sequential number they were assigned in the active
 backlog, in order of when they were opened; numbers are not reused.
 
+<a id="backlog-22"></a>
+## 22. REFACTOR: pass explicit draw contexts
+
+**Opened:** 2026-05-24
+**Status:** implemented 2026-09-13
+
+### Goal
+
+Replace the freeze-mode `withSelectionCamera` and
+`withNavigationCamera` bridge with explicit draw context parameters once
+legacy camera and position reads are removed from the draw code.
+
+### Target shape
+
+Draw code should receive the context it needs instead of installing it
+by mutating `map.position`, `MapCamera`, `Renderer.camera`, and renderer
+camera mirrors. A frame should make the two roles explicit:
+
+- `view`: the camera and position used to render the final image.
+- `selection`: the camera and position used for tile selection, culling,
+  depth sampling, and scale-dependent vertical exaggeration.
+
+Freeze mode then becomes a context choice:
+
+```ts
+const view = map.navigationContext();
+const selection = freeze.active ? freeze.selectionContext() : view;
+
+drawFrame({ view, selection });
+```
+
+Final terrain and geodata rendering must preserve the existing hybrid
+semantics: draw from `view`, but derive vertical exaggeration from
+`selection`.
+
+**Resolution:** The renderer camera is gone. `MapCamera.geometry`
+carries the matrices and frustum planes, tile selection reads
+`Map.selectionCamera` directly, draw sites read `renderer.mapCamera`,
+and `withNavigationCamera` and the renderer position mirrors are
+deleted. `Map.withSelectionCamera` remains as the scope of the two
+passes drawn from the frozen clone, the elevation pass and the frustum
+capture; see the 2026-09-13 session-log entry.
+
+---
+
 <a id="backlog-64"></a>
 ## 64. Shift geodata de-quantization from the builders to the parse boundary
 

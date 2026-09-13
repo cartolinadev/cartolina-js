@@ -4,7 +4,7 @@
  */
 
 import * as math from '../utils/math';
-import { vec3 } from '../utils/matrix';
+import { mat4, vec3, vec4 } from '../utils/matrix';
 import * as illumination from './illumination';
 import type Map from './map';
 import type LegacyMap from './legacy-map';
@@ -20,16 +20,22 @@ import type LegacyMap from './legacy-map';
  * operations `pan`, `rotate`, `setAltitudeRef` and `constrain` go
  * through it.
  *
- * `geometry` is the physical-SRS derivation of the definition and the
- * terrain height under the center: eye, camera axes, distances, near and
- * far planes, and the world-to-view rotation. It is cached and rebuilt on
- * first read after anything it depends on changes: the definition, an
- * accepted terrain height, or vertical exaggeration.
+ * The viewport is camera state outside the definition: the render
+ * target's aspect ratio and height, and whether the projection is
+ * orthographic. `Map.tick` sets it from the canvas.
+ *
+ * `geometry` is the physical-SRS derivation of the definition, the
+ * viewport and the terrain height under the center: eye, camera axes,
+ * distances, near and far planes, the view and projection matrices and
+ * the frustum planes. It is cached and rebuilt on first read after
+ * anything it depends on changes: the definition, the viewport, an
+ * accepted terrain height, or vertical exaggeration. The visibility and
+ * scale queries read it.
  *
  * The terrain height under the center is sampled by `update`, once per
- * map tick. A camera obtained from `clone` keeps the heights it was
- * cloned with and is never updated; freeze mode holds one as the
- * selection camera.
+ * map tick. A camera obtained from `clone` keeps the heights and the
+ * viewport it was cloned with and is never updated; freeze mode holds
+ * one as the selection camera.
  */
 class MapCamera {
 
@@ -312,14 +318,50 @@ class MapCamera {
         return this.set({ pitch: samples[0].pitch });
     }
 
-    /** A still copy of the camera: its definition and terrain heights. */
+    /** A still copy of the camera: its definition, viewport and terrain
+     * heights. */
     clone(): MapCamera {
 
         const copy = new MapCamera(this.map_);
 
         copy.definition_ = this.definition;
+        copy.viewport_ = { ...this.viewport_ };
         copy.terrainAltitude_ = this.terrainAltitude_;
         return copy;
+    }
+
+    // -----------------------------------------------------------------
+    // Viewport
+    // -----------------------------------------------------------------
+
+    /**
+     * Replaces the given parts of the viewport. A position never carries
+     * it, and a clone keeps the one it was cloned with.
+     */
+    setViewport(viewport: Partial<MapCamera.Viewport>): this {
+
+        const current = this.viewport_;
+
+        const next = {
+            aspect: viewport.aspect ?? current.aspect,
+            height: viewport.height ?? current.height,
+            ortho: viewport.ortho ?? current.ortho,
+        };
+
+        if (next.aspect === current.aspect
+                && next.height === current.height
+                && next.ortho === current.ortho) return this;
+
+        this.viewport_ = next;
+        this.invalidate();
+        this.legacyMap().markDirty();
+        return this;
+    }
+
+    /** A copy of the viewport. */
+    get viewport(): MapCamera.Viewport {
+
+        return { ...this.viewport_ };
     }
 
     // -----------------------------------------------------------------
@@ -359,8 +401,8 @@ class MapCamera {
 
     /**
      * The physical-SRS geometry of the view. Cached; a read after a
-     * change to the definition, the accepted terrain height, or vertical
-     * exaggeration derives it again.
+     * change to the definition, the viewport, the accepted terrain
+     * height, or vertical exaggeration derives it again.
      */
     get geometry(): MapCamera.Geometry {
 
@@ -376,6 +418,118 @@ class MapCamera {
         }
 
         return this.geometry_;
+    }
+
+    /**
+     * How much a unit length at a point is stretched when projected to
+     * the screen: the derivative of the screen x position by the
+     * view-space x coordinate, in normalized device coordinates per
+     * metre. The distance from the eye stands in for the view depth,
+     * which keeps tile resolution independent of the camera rotation.
+     *
+     * @param point position relative to the eye
+     * @param returnDistance whether to return the distance as well
+     * @returns the factor, or `[factor, distance]`; infinite inside the
+     *   near plane
+     */
+    scaleFactor(
+        point: math.vec3, returnDistance = false,
+    ): number | [number, number] {
+
+        // the modelview is a rotation, so the distance from the eye is
+        // the point's own length
+        const distance = vec3.length(point);
+        const factor = this.scaleFactor2(distance);
+
+        return returnDistance ? [factor, distance] : factor;
+    }
+
+    /** `scaleFactor` at a known distance from the eye. */
+    scaleFactor2(distance: number): number {
+
+        const geometry = this.geometry;
+
+        if (distance < geometry.near) return Number.POSITIVE_INFINITY;
+        return geometry.projection[0] / distance;
+    }
+
+    /**
+     * Whether the convex hull of the points may intersect the frustum:
+     * false only when one frustum plane has every point on its outer
+     * side.
+     *
+     * @param points physical positions, three numbers each
+     * @param shift subtracted from every point: the eye the frustum
+     *   planes are relative to
+     */
+    pointsVisible(points: ArrayLike<number>, shift?: math.vec3): boolean {
+
+        const planes = this.geometry.frustumPlanes;
+        const [sx, sy, sz] = shift ?? [0, 0, 0];
+
+        for (let i = 0; i < 6; i++) {
+
+            const plane = planes[i];
+            let negative = true;
+
+            for (let j = 0; j < points.length; j += 3) {
+
+                if (vec4.dot3(plane, points, j, sx, sy, sz) >= 0) {
+                    negative = false;
+                    break;
+                }
+            }
+
+            if (negative) return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether a box may intersect the frustum: false only when one
+     * frustum plane has all eight corners on its outer side.
+     *
+     * @param bbox the box's `min` and `max` corners in the physical SRS
+     * @param shift subtracted from the corners: the eye the frustum
+     *   planes are relative to
+     */
+    bboxVisible(bbox: MapCamera.BBox, shift?: math.vec3): boolean {
+
+        const [sx, sy, sz] = shift ?? [0, 0, 0];
+        const minX = bbox.min[0] - sx, maxX = bbox.max[0] - sx;
+        const minY = bbox.min[1] - sy, maxY = bbox.max[1] - sy;
+        const minZ = bbox.min[2] - sz, maxZ = bbox.max[2] - sz;
+
+        const points = BoxCorners;
+
+        for (let j = 0; j < 8; j++) {
+
+            const p = points[j];
+            p[0] = j & 4 ? maxX : minX;
+            p[1] = j & 2 ? maxY : minY;
+            p[2] = j & 1 ? maxZ : minZ;
+        }
+
+        const planes = this.geometry.frustumPlanes;
+
+        for (let i = 0; i < 6; i++) {
+
+            const plane = planes[i];
+            let negative = true;
+
+            for (let j = 0; j < 8; j++) {
+
+                if (vec4.dot2(plane, points[j]) >= 0) {
+                    negative = false;
+                    break;
+                }
+            }
+
+            if (negative) return false;
+        }
+
+        return true;
     }
 
     // -----------------------------------------------------------------
@@ -456,13 +610,34 @@ class MapCamera {
         factor = Math.max(1, factor);
         const far = 600000 * factor * 10 * 2;
 
-        // world-to-view rotation: view x is right, y is up, z is back
-        const rotation = [
+        // world-to-view rotation: view x is right, y is up, z is back.
+        // It is the whole modelview: draw sites subtract the eye from
+        // world coordinates before transforming, which keeps the numbers
+        // small near the eye
+        const modelview = [
             right[0], up[0], -forward[0], 0,
             right[1], up[1], -forward[1], 0,
             right[2], up[2], -forward[2], 0,
             0, 0, 0, 1,
         ] as math.mat4;
+
+        const viewport = this.viewport_;
+        const projection = (viewport.ortho
+            ? math.orthographicMatrix(
+                definition.viewExtent, viewport.aspect, near, far)
+            : math.perspectiveMatrix(
+                definition.fovy * 0.5, viewport.aspect, near, far)
+        ) as math.mat4;
+
+        const mvp = mat4.multiply(
+            projection, modelview, mat4.create()) as math.mat4;
+
+        // planes in homogeneous coordinates transform as p' = M^-T p, so
+        // the clip-space planes reach the world through the transposed
+        // mvp
+        const mvpTransposed = mat4.transpose(mvp, mat4.create());
+        const frustumPlanes = ClipPlanes.map((plane) =>
+            mat4.multiplyVec4(mvpTransposed, plane, [0, 0, 0, 0]));
 
         const eyeNavigation = legacyMap.convert.convertCoords(
             eye, 'physical', 'navigation') as math.vec3;
@@ -473,7 +648,18 @@ class MapCamera {
             forward,
             right,
             up,
-            rotation,
+            modelview,
+            projection,
+            mvp,
+            modelviewInverse: mat4.inverse(modelview, mat4.create()),
+            projectionInverse: mat4.inverse(projection, mat4.create()),
+            mvpInverse: mat4.inverse(mvp, mat4.create()),
+            frustumPlanes,
+            modelview32: new Float32Array(modelview),
+            projection32: new Float32Array(projection),
+            mvp32: new Float32Array(mvp),
+            fovDist: viewport.height * 0.5
+                / Math.tan(math.radians(definition.fovy * 0.5)),
             eyeXY: [eyeNavigation[0], eyeNavigation[1]],
             heightAboveTerrain,
             distance: math.clamp(distance, 0.1, far),
@@ -592,6 +778,12 @@ class MapCamera {
         fovy: 45,
     };
 
+    private viewport_: MapCamera.Viewport = {
+        aspect: 1,
+        height: 1,
+        ortho: false,
+    };
+
     private terrainAltitude_ = 0;
 
     private geometry_: MapCamera.Geometry | null = null;
@@ -606,6 +798,21 @@ const SampleCount = 8;
 
 /** Nearest allowed near plane, in metres. */
 const NearPlane = 2;
+
+/** The frustum planes in clip space: far, near, left, right, bottom,
+ * top. */
+const ClipPlanes: readonly math.vec4[] = [
+    [0, 0, 1, 1],
+    [0, 0, -1, 1],
+    [1, 0, 0, 1],
+    [-1, 0, 0, 1],
+    [0, 1, 0, 1],
+    [0, -1, 0, 1],
+];
+
+/** Scratch corners for `bboxVisible`, kept to avoid allocation. */
+const BoxCorners: math.vec4[] = Array.from(
+    { length: 8 }, () => [0, 0, 0, 1]);
 
 
 /**
@@ -656,7 +863,26 @@ namespace MapCamera {
         readonly roll: number;
     };
 
-    /** The physical-SRS derivation of the definition. */
+    /** The render target the camera projects for. */
+    export type Viewport = {
+
+        /** Width over height. */
+        aspect: number;
+
+        /** Height in pixels. */
+        height: number;
+
+        /** Whether the projection is orthographic, at `viewExtent`. */
+        ortho: boolean;
+    };
+
+    /** An axis-aligned box in the physical SRS. */
+    export type BBox = {
+        min: ArrayLike<number>;
+        max: ArrayLike<number>;
+    };
+
+    /** The physical-SRS derivation of the definition and the viewport. */
     export type Geometry = Readonly<{
 
         /** Eye position. */
@@ -674,8 +900,32 @@ namespace MapCamera {
         /** Unit screen-up axis. */
         up: math.vec3;
 
-        /** World-to-view rotation, with the eye at the origin. */
-        rotation: math.mat4;
+        /** World-to-view matrix with the eye at the origin: a rotation
+         * that takes coordinates relative to the eye. */
+        modelview: math.mat4;
+
+        /** View-to-clip matrix. */
+        projection: math.mat4;
+
+        /** `projection` times `modelview`. */
+        mvp: math.mat4;
+
+        modelviewInverse: math.mat4;
+        projectionInverse: math.mat4;
+        mvpInverse: math.mat4;
+
+        /** The six frustum planes relative to the eye, each `[a, b, c,
+         * d]` with the inside on the positive side. */
+        frustumPlanes: readonly math.vec4[];
+
+        /** The matrices as shader uniforms. */
+        modelview32: Float32Array;
+        projection32: Float32Array;
+        mvp32: Float32Array;
+
+        /** Distance from the eye at which one metre spans one pixel of
+         * the viewport height. */
+        fovDist: number;
 
         /** The eye in the navigation SRS, without its height. */
         eyeXY: readonly [number, number];

@@ -619,7 +619,7 @@ MapMetanode.prototype.drawBBox = function() {
     //var proj = renderer.camera.getProjectionMatrix();
     //mat4.multiply(proj, mv, mvp);
 
-    var mvp = renderer.camera.getMvpMatrix();
+    var mvp = renderer.mapCamera.geometry.mvp;
 
     prog.setMat4('uMVP', mvp);
 
