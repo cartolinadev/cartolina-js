@@ -29,8 +29,11 @@ async function main() {
 
     page.on('console', message => {
 
-        // the dev server's reload client logs its socket events as errors
-        if (message.text().startsWith('[webpack-dev-server]')) return;
+        // the dev server's reload client logs its socket events as
+        // errors; its compile errors are real
+        if (message.text().startsWith('[webpack-dev-server]')
+            && !/ERROR in|Errors while compiling/.test(message.text()))
+            return;
         if (message.type() === 'error') errors.push(message.text());
     });
     page.on('pageerror', error => errors.push(error.message));

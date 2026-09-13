@@ -3,6 +3,14 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-13 — Test scripts report dev-server compile errors again
+
+The three Playwright test scripts ignore the dev server's reload client
+messages, which log socket events at error level. The filter also
+swallowed the client's compile error reports, so a run against a server
+with a failed compile passed. Messages that report a compile error now
+count as errors.
+
 ## 2026-09-13 — Empty vector tile bodies no longer throw in the worker
 
 A tile server answers a tile with no features with an empty body. The
