@@ -402,10 +402,8 @@ MapSurfaceTree.prototype.processDrawBuffer = function(draw, drawTiles, cameraPos
     var hmax = -999999, hmin = 999999;
     var renderer = map.renderer;
     var p1, p2, camVec, length, tilt, factor, i, tile, node;
-
-    // distance at which one metre spans one pixel of the canvas height
-    var fovDist = renderer.apparentSize[1] * 0.5
-        / Math.tan(renderer.mapCamera.fovy * 0.5 * Math.PI / 180);
+    var camera = renderer.mapCamera;
+    var halfWidth = renderer.apparentSize[0] * 0.5;
 
     map.gpuCache.skipCostCheck = true;
 
@@ -433,7 +431,9 @@ MapSurfaceTree.prototype.processDrawBuffer = function(draw, drawTiles, cameraPos
 
                 tilt = 1 - tilt;
 
-                factor = (fovDist / length) * tilt;
+                // pixels per metre at the node, times the tilt
+                factor = camera.ndcUnitPerViewUnitAtDistance(length)
+                    * halfWidth * tilt;
                 //renderer.camera.scaleFactor2(d) * screenPixelSize
                 //pp = this.renderer.project2(tile.diskPos, mvp);
 

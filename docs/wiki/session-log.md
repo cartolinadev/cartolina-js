@@ -3,6 +3,21 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-14 — Lens shift and crop factor
+
+The camera's projection parameters gain a lens shift, the frame's
+displacement over the image plane in fractions of its own size, and a
+crop factor, how many times smaller than the field of view the frame
+is. Both apply to the projection matrix after the perspective or
+orthographic projection, so the frustum planes follow. They render a
+large image as a grid of tiles without touching the definition: a
+first attempt that halved the field of view per tile moved the lighting's
+virtual eye, which sits at a distance proportional to the field of view,
+and shaded the tiles differently. With the crop factor the 2x2 grid of
+the complex-terrain case stitches into the single render with no pixel
+off by more than 8 of 255 outside the credits strips. Labels and
+overlays are placed per tile.
+
 ## 2026-09-14 — Orthographic projection selects tiles again
 
 The inspector's orthographic toggle (Shift+O) drew nothing but vector

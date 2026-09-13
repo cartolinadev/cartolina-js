@@ -325,7 +325,7 @@ class MapCamera {
         const copy = new MapCamera(this.map_);
 
         copy.definition_ = this.definition;
-        copy.projection_ = { ...this.projection_ };
+        copy.projection_ = this.projection;
         copy.terrainAltitude_ = this.terrainAltitude_;
         return copy;
     }
@@ -341,14 +341,20 @@ class MapCamera {
     setProjection(projection: Partial<MapCamera.Projection>): this {
 
         const current = this.projection_;
+        const shift = projection.lensShift ?? current.lensShift;
 
-        const next = {
+        const next: MapCamera.Projection = {
             aspect: projection.aspect ?? current.aspect,
             ortho: projection.ortho ?? current.ortho,
+            lensShift: [...shift],
+            cropFactor: projection.cropFactor ?? current.cropFactor,
         };
 
         if (next.aspect === current.aspect
-                && next.ortho === current.ortho) return this;
+                && next.ortho === current.ortho
+                && next.lensShift[0] === current.lensShift[0]
+                && next.lensShift[1] === current.lensShift[1]
+                && next.cropFactor === current.cropFactor) return this;
 
         this.projection_ = next;
         this.invalidate();
@@ -359,7 +365,12 @@ class MapCamera {
     /** A copy of the projection parameters. */
     get projection(): MapCamera.Projection {
 
-        return { ...this.projection_ };
+        const current = this.projection_;
+
+        return {
+            ...current,
+            lensShift: [...current.lensShift],
+        };
     }
 
     // -----------------------------------------------------------------
@@ -643,12 +654,30 @@ class MapCamera {
         ] as math.mat4;
 
         const parameters = this.projection_;
-        const projection = (parameters.ortho
+        let projection = (parameters.ortho
             ? math.orthographicMatrix(
                 definition.viewExtent, parameters.aspect, near, far)
             : math.perspectiveMatrix(
                 definition.fovy * 0.5, parameters.aspect, near, far)
         ) as math.mat4;
+
+        // the crop factor shrinks the frame about the optical axis and the
+        // lens shift then moves it over the image plane, a shift of one
+        // frame width being two units of normalized device coordinates.
+        // Both apply after the projection so that the frustum planes
+        // follow
+        const [shiftX, shiftY] = parameters.lensShift;
+        const crop = parameters.cropFactor;
+
+        if (crop !== 1)
+            projection = mat4.multiply(
+                math.scaleMatrix(crop, crop, 1),
+                projection, mat4.create()) as math.mat4;
+
+        if (shiftX !== 0 || shiftY !== 0)
+            projection = mat4.multiply(
+                math.translationMatrix(-2 * shiftX, -2 * shiftY, 0),
+                projection, mat4.create()) as math.mat4;
 
         const mvp = mat4.multiply(
             projection, modelview, mat4.create()) as math.mat4;
@@ -803,6 +832,8 @@ class MapCamera {
     private projection_: MapCamera.Projection = {
         aspect: 1,
         ortho: false,
+        lensShift: [0, 0],
+        cropFactor: 1,
     };
 
     private terrainAltitude_ = 0;
@@ -893,6 +924,24 @@ namespace MapCamera {
 
         /** Whether the projection is orthographic, at `viewExtent`. */
         ortho: boolean;
+
+        /**
+         * Displacement of the frame over the image plane, in fractions
+         * of the frame's own width and height: `[0, 0]` is centred on
+         * the optical axis, `[1, 0]` is the frame one frame width to the
+         * right of it, `[0, 1]` one frame height above.
+         */
+        lensShift: readonly [number, number];
+
+        /**
+         * How many times smaller than the field of view the frame is: 1
+         * shows the whole field, 2 halves the frame in each direction at
+         * twice the image scale, the lens shift placing the frame. A
+         * render loop that tiles a large image sets a crop factor of the
+         * grid size and a lens shift per tile; the definition, and with
+         * it the lighting, stay those of the whole image.
+         */
+        cropFactor: number;
     };
 
     /** An axis-aligned box in the physical SRS. */

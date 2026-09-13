@@ -1287,16 +1287,22 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
                             textureParams[0] = 1/job.lineWidth/(texture.width/t[2]);    
                         }
                     } else {
+
+                        // the view extent spans the whole image, which
+                        // is the canvas times the crop factor
+                        var imageHeight = renderer.apparentSize[1]
+                            * renderer.mapCamera.projection.cropFactor;
+
                         if (job.widthByRatio) {
-                            textureParams[0] = 1/(renderer.cameraViewExtent2/renderer.curSize[1])/(texture.width/t[2]);
-                            textureParams[0] /= (renderer.curSize[1]*job.lineWidth*0.5);
+                            textureParams[0] = 1/(renderer.cameraViewExtent2/imageHeight)/(texture.width/t[2]);
+                            textureParams[0] /= (imageHeight*job.lineWidth*0.5);
                             //textureParams[3] = renderer.curSize[1]*(1.0/job.lineWidth)*0.5;
-                            textureParams[3] = renderer.curSize[1];
+                            textureParams[3] = imageHeight;
                         } else {
-                            textureParams[0] = 1/(renderer.cameraViewExtent2/renderer.curSize[1])/(texture.width/t[2]);
+                            textureParams[0] = 1/(renderer.cameraViewExtent2/imageHeight)/(texture.width/t[2]);
                             textureParams[0] /= (job.lineWidth*0.5);
                             textureParams[3] = 1;
-                        }    
+                        }
                     }
                 }
 

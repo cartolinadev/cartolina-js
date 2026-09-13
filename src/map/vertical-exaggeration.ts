@@ -349,7 +349,12 @@ class VerticalExaggeration {
             ?? 96;
         const height =
             this.map_.renderer.gpu.canvasRenderTarget.apparentSize[1];
-        return extent / (height / cssDpi * 0.0254);
+
+        // the canvas shows the view extent over the crop factor
+        const shown =
+            extent / this.map_.selectionCamera.projection.cropFactor;
+
+        return shown / (height / cssDpi * 0.0254);
     }
 
     /**
