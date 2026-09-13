@@ -3,6 +3,19 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-14 — Orthographic projection selects tiles again
+
+The inspector's orthographic toggle (Shift+O) drew nothing but vector
+lines, since 2026-06-21, when geometry-less descent was bounded by a
+view-scale estimate. The camera's scale query divided the
+projection's first entry by the eye distance for both projections; an
+orthographic projection scales every depth alike, so the geometry-less
+root's fallback texel estimate came out a million times too small,
+nothing descended and no tile drew. The query returns the entry itself
+under ortho, and the orthographic branch of `updateTexelSize`, off by
+the aspect ratio, is gone: the general path is right for both. Labels
+do not draw under ortho; backlog 71.
+
 ## 2026-09-13 — Camera geometry review
 
 Review of the renderer camera dissolution. The camera's `viewport`

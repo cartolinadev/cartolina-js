@@ -649,47 +649,41 @@ MapSurfaceTile.prototype.updateTexelSize = function() {
             screenPixelSize = draw.ndcToScreenPixel * ((node.bbox ? node.bbox.maxSize : node.bboxMaxSize) / node.displaySize);
         }
 
-        if (camera.projection.ortho) {
-            var height = camera.viewExtent;
-            pixelSize = [(screenPixelSize*2.0) / height, height];
+        if (node.usedDisplaySize()) {
+
+            if (!preciseDistance) {
+                screenPixelSize = draw.ndcToScreenPixel * ((node.bbox ? node.bbox.maxSize : node.bboxMaxSize) / 256);
+
+                factor = (node.displaySize / 256) * geometry.distance;
+
+                v = geometry.forward; //move camera away hack
+                p = [cameraPos[0] - v[0] * factor, cameraPos[1] - v[1] * factor, cameraPos[2] - v[2] * factor];
+
+                pixelSize = this.getPixelSize(node.bbox, screenPixelSize, p, p, true);
+            } else {
+                if (draw.isGeocent) {
+                    screenPixelSize = draw.ndcToScreenPixel * ((node.diskAngle2A * draw.planetRadius * 1.41421356236) / node.displaySize);
+                } else {
+                    screenPixelSize = draw.ndcToScreenPixel * ((node.bbox ? node.bbox.maxSize : node.bboxMaxSize) / node.displaySize);
+                }
+
+                pixelSize = this.getPixelSize3(node, screenPixelSize);
+            }
         } else {
 
-            if (node.usedDisplaySize()) {
+            if (!preciseDistance && texelSizeFit > 1.1) {
+                screenPixelSize = draw.ndcToScreenPixel * node.pixelSize * (texelSizeFit / 1.1);
+                factor = (texelSizeFit / 1.1) * geometry.distance;
 
-                if (!preciseDistance) {
-                    screenPixelSize = draw.ndcToScreenPixel * ((node.bbox ? node.bbox.maxSize : node.bboxMaxSize) / 256);
+                v = geometry.forward; //move camera away hack
+                p = [cameraPos[0] - v[0] * factor, cameraPos[1] - v[1] * factor, cameraPos[2] - v[2] * factor];
 
-                    factor = (node.displaySize / 256) * geometry.distance;
-
-                    v = geometry.forward; //move camera away hack
-                    p = [cameraPos[0] - v[0] * factor, cameraPos[1] - v[1] * factor, cameraPos[2] - v[2] * factor];
-
-                    pixelSize = this.getPixelSize(node.bbox, screenPixelSize, p, p, true);
-                } else {
-                    if (draw.isGeocent) {
-                        screenPixelSize = draw.ndcToScreenPixel * ((node.diskAngle2A * draw.planetRadius * 1.41421356236) / node.displaySize);
-                    } else {
-                        screenPixelSize = draw.ndcToScreenPixel * ((node.bbox ? node.bbox.maxSize : node.bboxMaxSize) / node.displaySize);
-                    }
-
-                    pixelSize = this.getPixelSize3(node, screenPixelSize);
-                }
+                pixelSize = this.getPixelSize(node.bbox, screenPixelSize, p, p, true);
             } else {
-
-                if (!preciseDistance && texelSizeFit > 1.1) {
-                    screenPixelSize = draw.ndcToScreenPixel * node.pixelSize * (texelSizeFit / 1.1);
-                    factor = (texelSizeFit / 1.1) * geometry.distance;
-
-                    v = geometry.forward; //move camera away hack
-                    p = [cameraPos[0] - v[0] * factor, cameraPos[1] - v[1] * factor, cameraPos[2] - v[2] * factor];
-
-                    pixelSize = this.getPixelSize(node.bbox, screenPixelSize, p, p, true);
+                if (preciseDistance) {
+                    pixelSize = this.getPixelSize3(node, screenPixelSize);
                 } else {
-                    if (preciseDistance) {
-                        pixelSize = this.getPixelSize3(node, screenPixelSize);
-                    } else {
-                        pixelSize = this.getPixelSize(node.bbox, screenPixelSize, cameraPos, cameraPos, true);
-                    }
+                    pixelSize = this.getPixelSize(node.bbox, screenPixelSize, cameraPos, cameraPos, true);
                 }
             }
         }

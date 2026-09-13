@@ -458,6 +458,9 @@ class MapCamera {
 
         const geometry = this.geometry;
 
+        // an orthographic projection scales every depth alike
+        if (this.projection_.ortho) return geometry.projection[0];
+
         if (distance < geometry.near) return Number.POSITIVE_INFINITY;
 
         // the expression "projection(0,0) / depth" is the derivative of the

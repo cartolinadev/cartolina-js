@@ -23,6 +23,34 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
+<a id="backlog-71"></a>
+## 71. BUG: labels do not draw under the orthographic projection
+
+**Opened:** 2026-09-15
+**Status:** open
+**Related:** `src/renderer/draw.js`, `src/renderer/rmap.js`,
+`src/renderer/gmap.js`, `src/map/camera.ts`
+
+### Symptom
+
+With the inspector's orthographic projection (Shift+O) the terrain
+draws and the drawn-label count stays at zero; no label or icon
+appears.
+
+### Evidence
+
+Measured headless on the labels test style at a 1 Mm view extent:
+70 terrain tiles drawn, 0 label jobs drawn, no console error. The
+label code takes a label's distance from the eye out of the fourth
+component of its projection, the clip-space `w`, which equals the
+view depth under a perspective projection and is 1 for every point
+under an orthographic one, so every label reports a distance of one
+metre. Which of the checks downstream of that distance rejects the
+labels is not yet traced; the camera's scale query is already
+orthographic-safe.
+
+---
+
 <a id="backlog-70"></a>
 ## 70. Possible bugs and suboptimalities in glyph rendering
 
