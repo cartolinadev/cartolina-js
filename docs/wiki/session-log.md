@@ -3,6 +3,14 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-13 — Empty vector tile bodies no longer throw in the worker
+
+A tile server answers a tile with no features with an empty body. The
+geodata worker's format peek built a one-byte view over the empty
+buffer, which throws a `RangeError` that surfaced as two uncaught
+console errors. The peek now checks the length first; an empty body
+decodes as an empty tile.
+
 ## 2026-09-13 — The renderer camera dissolved into the map camera
 
 Goal: one camera object. The legacy renderer `Camera` in

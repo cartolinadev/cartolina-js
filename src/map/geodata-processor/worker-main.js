@@ -544,8 +544,9 @@ self.onmessage = function (e) {
 
     case 'processGeodataRaw':
         // the payload decides its format: JSON opens with a brace,
-        // anything else is a Mapbox vector tile
-        data = (new Uint8Array(data, 0, 1)[0] === 0x7B)
+        // anything else is a Mapbox vector tile; an empty body is an
+        // empty tile
+        data = (data.byteLength > 0 && new Uint8Array(data, 0, 1)[0] === 0x7B)
             ? Utf8ArrayToStr(data) : mvt.decode(data);
 
     case 'processGeodata':
