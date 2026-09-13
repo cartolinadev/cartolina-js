@@ -14,19 +14,18 @@ physical position translated so the camera center is the origin:
 rendererLocalPosition = physicalPosition - physicalCameraPosition
 ```
 
-The current code stores the physical camera position in
-`map.camera.position`, exposes it to draw code as
-`renderer.cameraPosition`, and keeps the renderer camera itself at
-`[0, 0, 0]` during normal map rendering. `MapConvert` and legacy
-`RendererDraw` paths subtract `map.camera.position` or
-`renderer.cameraPosition` before projection.
+The physical eye position is `map.camera.geometry.eye`; draw code reads
+it through the camera the renderer draws from, `renderer.mapCamera`,
+and subtracts it before projection. The modelview matrix is a rotation
+alone, so the eye is the origin of renderer-local space.
 
 Map-level code often works in physical or navigation coordinates first,
 then prepares renderer-local 3D positions for the draw layer.
 
-The renderer camera provides model-view, projection, and combined MVP
-matrices. Terrain, meshes, lines, labels, and hitmap passes use these
-matrices to transform renderer-local 3D positions into clip space.
+The camera geometry provides the model-view, projection, and combined
+MVP matrices; see [camera.md](camera.md). Terrain, meshes, lines,
+labels, and hitmap passes use these matrices to transform
+renderer-local 3D positions into clip space.
 
 ## Renderer Projection
 

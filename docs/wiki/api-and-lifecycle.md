@@ -26,6 +26,12 @@ viewer.on('map-loaded', () => {
 });
 ```
 
+The camera is part of that flat surface: `getPosition` and
+`setPosition` speak the vts position array, `getCamera` and `jumpTo`
+the camera definition itself, and `flyTo` animates toward either. See
+[camera.md](camera.md) for the definition, the position codecs and the
+events the camera fires.
+
 `Map` in `src/map/map.ts` is internal. It is the typed map-model
 boundary below `Viewer`. Methods move from `Map` to `Viewer` as feature
 work touches them. `Map` exposes internal fields such as

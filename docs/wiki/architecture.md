@@ -145,6 +145,7 @@ Viewer                         public API
     ControlMode                  input handling
     Map                          typed map data model and engine owner
       LegacyMap                  JS half of Map (being absorbed)
+      MapCamera                  camera definition and geometry
       VerticalExaggeration       terrain height scaling
       Renderer                   WebGL2 renderer
         GpuDevice                GL context and render targets
