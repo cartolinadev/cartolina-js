@@ -460,8 +460,8 @@ export default class InspectorInput {
                     inspector.graphs.switchPanel(); hit = true; break;
 
                 case 79: case 111:  // Shift+O — ortho camera
-                    map.outerMap.camera.setViewport({
-                        ortho: !map.outerMap.camera.viewport.ortho });
+                    map.outerMap.camera.setProjection({
+                        ortho: !map.outerMap.camera.projection.ortho });
                     hit = true; break;
 
                 }

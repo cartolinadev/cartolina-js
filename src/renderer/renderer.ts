@@ -423,7 +423,7 @@ constructor(map: Map, div: HTMLElement, config: Readonly<viewerConfig.ViewerConf
         map.bus);
 
     const canvasTarget = this.gpu.updateCanvasRenderTarget();
-    this.setProjection(canvasTarget.apparentSize);
+    this.updateImageProjectionMatrix(canvasTarget.apparentSize);
 
     // initialize resources
     this.init = new RenderInit(this);
@@ -1262,7 +1262,7 @@ ensureCanvasRenderTarget(): boolean {
     }
 
     const canvasTarget = this.gpu.updateCanvasRenderTarget();
-    this.setProjection(canvasTarget.apparentSize);
+    this.updateImageProjectionMatrix(canvasTarget.apparentSize);
     return true;
 }
 
@@ -1274,7 +1274,7 @@ ensureCanvasRenderTarget(): boolean {
  *  Called only from the base canvas pass. Auxiliary passes deliberately
  *  skip it so the image projection stays that of the canvas view even
  *  when the framebuffer has a different size. */
-private setProjection(size: Readonly<Size2>) {
+private updateImageProjectionMatrix(size: Readonly<Size2>) {
 
     let [width, height] = size;
 
@@ -1575,7 +1575,7 @@ getIlluminationVectorNED() {
 getIlluminationAmbientCoef() {
 
     if (!this.illumination)
-        throw Error('illumination ambient coef requested, but no illumination defined.');   
+        throw Error('illumination ambient coef requested, but no illumination defined.');
 
     return this.illumination.ambientCoef;
 };
@@ -1673,15 +1673,18 @@ getScreenRay(
 
     var rayClipCoords = [x, y, -1.0, 1.0];
 
-    // the ray in view space, pointing forward
+    //inverse (projectionmatrix) * rayClipCoords;
     var rayEye = [0, 0, 0, 0];
     mat4.multiplyVec4(geometry.projectionInverse, rayClipCoords, rayEye);
     rayEye[2] = -1.0;
     rayEye[3] = 0.0;
 
+    //inverse (projectionmatrix) * rayClipCoords;
     var rayWorld = [0, 0, 0, 0];
     mat4.multiplyVec4(geometry.modelviewInverse, rayEye, rayWorld);
 
+    // don't forget to normalise the vector at some point
+    //normalise (raywor);
     return vec3.normalize([rayWorld[0], rayWorld[1], rayWorld[2]]);
 };
 
@@ -1722,7 +1725,7 @@ hitTestGeoLayers(
 
     if (surfaceHit) {
         return [true, pixel[0], pixel[1], pixel[2], pixel[3]];
-    } 
+    }
 
     return [false, 0,0,0,0];
 };
@@ -1739,14 +1742,14 @@ beginPass(
     type: 'base' | 'depth' | 'geo' | 'geo2',
 ) {
     var gl = this.gpu.gl, size;
-    
+
     switch(type) {
     case 'base': {
         const canvasTarget = this.gpu.setCanvasRenderTarget();
 
         gl.clearColor(0.0, 0.0, 0.0, 1.0);
 
-        this.setProjection(canvasTarget.apparentSize);
+        this.updateImageProjectionMatrix(canvasTarget.apparentSize);
         this.onlyDepth = false;
         this.onlyHitLayers = false;
         this.onlyAdvancedHitLayers = false;
@@ -1817,7 +1820,7 @@ hitTest(
     var cameraPos = [0, 0, 0];
 
     //probably not needed
-    //if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE) {  
+    //if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE) {
       //  return [0, 0, 0, null, screenRay, Number.MAX_VALUE, cameraPos];
     //}
 
@@ -2112,22 +2115,22 @@ saveScreenshot(output: string, filename: string, filetype: string) {
     imageData.data.set(data);
     context.putImageData(imageData, 0, 0);
 
-    filetype = filetype || 'jpg'; 
-   
+    filetype = filetype || 'jpg';
+
     if (output == 'file') {
         var a = document.createElement('a');
 
         var dataURI= canvas.toDataURL('image/' + filetype);
 
         var byteString = atob(dataURI.split(',')[1]);
-        
+
         // write the bytes of the string to an ArrayBuffer
         var ab = new ArrayBuffer(byteString.length);
         var ia = new Uint8Array(ab);
         for (var i = 0; i < byteString.length; i++) {
             ia[i] = byteString.charCodeAt(i);
         }
-      
+
         var file = new Blob([ab], {type: filetype});
 
         var url = URL.createObjectURL(file);
@@ -2137,13 +2140,13 @@ saveScreenshot(output: string, filename: string, filetype: string) {
         a.click();
         setTimeout(function() {
             document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);  
-        }, 0); 
+            window.URL.revokeObjectURL(url);
+        }, 0);
     } if (output == 'tab') {
         //open image in new window
         window.open(canvas.toDataURL('image/' + filetype));
     }
-    
+
     return imageData;
 };
 

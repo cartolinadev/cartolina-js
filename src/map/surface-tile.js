@@ -453,79 +453,124 @@ MapSurfaceTile.prototype.getPixelSize = function(bbox, screenPixelSize, cameraPo
     if (0 < tilePos1y) { //top row - zero means camera position in y
         if (0 < tilePos1x) { // left top corner
             if (0 > h2) { // hi
-                factor = camera.scaleFactor([tilePos1x, tilePos1y, h2], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos1x, tilePos1y, h2], returnDistance);
             } else if (0 < h1) { // low
-                factor = camera.scaleFactor([tilePos1x, tilePos1y, h1], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos1x, tilePos1y, h1], returnDistance);
             } else { // middle
-                factor = camera.scaleFactor([tilePos1x, tilePos1y, (h1 + h2)*0.5], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos1x, tilePos1y, (h1 + h2)*0.5], returnDistance);
             }
         } else if (0 > tilePos2x) { // right top corner
             if (0 > h2) { // hi
-                factor = camera.scaleFactor([tilePos2x, tilePos2y, h2], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos2x, tilePos2y, h2], returnDistance);
             } else if (0 < h1) { // low
-                factor = camera.scaleFactor([tilePos2x, tilePos2y, h1], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos2x, tilePos2y, h1], returnDistance);
             } else { // middle
-                factor = camera.scaleFactor([tilePos2x, tilePos2y, (h1 + h2)*0.5], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos2x, tilePos2y, (h1 + h2)*0.5], returnDistance);
             }
         } else { //top side
             if (0 > h2) { // hi
-                factor = camera.scaleFactor([(tilePos1x + tilePos2x)*0.5, tilePos2y, h2], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [(tilePos1x + tilePos2x)*0.5, tilePos2y, h2],
+                    returnDistance);
             } else if (0 < h1) { // low
-                factor = camera.scaleFactor([(tilePos1x + tilePos2x)*0.5, tilePos2y, h1], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [(tilePos1x + tilePos2x)*0.5, tilePos2y, h1],
+                    returnDistance);
             } else { // middle
-                factor = camera.scaleFactor([(tilePos1x + tilePos2x)*0.5, tilePos2y, (h1 + h2)*0.5], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [(tilePos1x + tilePos2x)*0.5, tilePos2y, (h1 + h2)*0.5],
+                    returnDistance);
             }
         }
     } else if (0 > tilePos4y) { //bottom row
         if (0 < tilePos4x) { // left bottom corner
             if (0 > h2) { // hi
-                factor = camera.scaleFactor([tilePos4x, tilePos4y, h2], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos4x, tilePos4y, h2], returnDistance);
             } else if (0 < h1) { // low
-                factor = camera.scaleFactor([tilePos4x, tilePos4y, h1], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos4x, tilePos4y, h1], returnDistance);
             } else { // middle
-                factor = camera.scaleFactor([tilePos4x, tilePos4y, (h1 + h2)*0.5], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos4x, tilePos4y, (h1 + h2)*0.5], returnDistance);
             }
         } else if (0 > tilePos3x) { // right bottom corner
             if (0 > h2) { // hi
-                factor = camera.scaleFactor([tilePos3x, tilePos3y, h2], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos3x, tilePos3y, h2], returnDistance);
             } else if (0 < h1) { // low
-                factor = camera.scaleFactor([tilePos3x, tilePos3y, h1], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos3x, tilePos3y, h1], returnDistance);
             } else { // middle
-                factor = camera.scaleFactor([tilePos3x, tilePos3y, (h1 + h2)*0.5], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos3x, tilePos3y, (h1 + h2)*0.5], returnDistance);
             }
         } else { //bottom side
             if (0 > h2) { // hi
-                factor = camera.scaleFactor([(tilePos4x + tilePos3x)*0.5, tilePos3y, h2], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [(tilePos4x + tilePos3x)*0.5, tilePos3y, h2],
+                    returnDistance);
             } else if (0 < h1) { // low
-                factor = camera.scaleFactor([(tilePos4x + tilePos3x)*0.5, tilePos3y, h1], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [(tilePos4x + tilePos3x)*0.5, tilePos3y, h1],
+                    returnDistance);
             } else { // middle
-                factor = camera.scaleFactor([(tilePos4x + tilePos3x)*0.5, tilePos3y, (h1 + h2)*0.5], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [(tilePos4x + tilePos3x)*0.5, tilePos3y, (h1 + h2)*0.5],
+                    returnDistance);
             }
         }
     } else { //middle row
         if (0 < tilePos4x) { // left side
             if (0 > h2) { // hi
-                factor = camera.scaleFactor([tilePos1x, (tilePos2y + tilePos3y)*0.5, h2], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos1x, (tilePos2y + tilePos3y)*0.5, h2],
+                    returnDistance);
             } else if (0 < h1) { // low
-                factor = camera.scaleFactor([tilePos1x, (tilePos2y + tilePos3y)*0.5, h1], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos1x, (tilePos2y + tilePos3y)*0.5, h1],
+                    returnDistance);
             } else { // middle
-                factor = camera.scaleFactor([tilePos1x, (tilePos2y + tilePos3y)*0.5, (h1 + h2)*0.5], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos1x, (tilePos2y + tilePos3y)*0.5, (h1 + h2)*0.5],
+                    returnDistance);
             }
         } else if (0 > tilePos3x) { // right side
             if (0 > h2) { // hi
-                factor = camera.scaleFactor([tilePos2x, (tilePos2y + tilePos3y)*0.5, h2], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos2x, (tilePos2y + tilePos3y)*0.5, h2],
+                    returnDistance);
             } else if (0 < h1) { // low
-                factor = camera.scaleFactor([tilePos2x, (tilePos2y + tilePos3y)*0.5, h1], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos2x, (tilePos2y + tilePos3y)*0.5, h1],
+                    returnDistance);
             } else { // middle
-                factor = camera.scaleFactor([tilePos2x, (tilePos2y + tilePos3y)*0.5, (h1 + h2)*0.5], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [tilePos2x, (tilePos2y + tilePos3y)*0.5, (h1 + h2)*0.5],
+                    returnDistance);
             }
         } else { //center
             if (0 > h2) { // hi
-                factor = camera.scaleFactor([(tilePos1x + tilePos2x)*0.5, (tilePos2y + tilePos3y)*0.5, h2], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [(tilePos1x + tilePos2x)*0.5,
+                        (tilePos2y + tilePos3y)*0.5, h2],
+                    returnDistance);
             } else if (0 < h1) { // low
-                factor = camera.scaleFactor([(tilePos1x + tilePos2x)*0.5, (tilePos2y + tilePos3y)*0.5, h1], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [(tilePos1x + tilePos2x)*0.5,
+                        (tilePos2y + tilePos3y)*0.5, h1],
+                    returnDistance);
             } else { // middle
-                factor = camera.scaleFactor([(tilePos1x + tilePos2x)*0.5, (tilePos2y + tilePos3y)*0.5, (h1 + h2)*0.5], returnDistance);
+                factor = camera.ndcUnitPerViewUnit(
+                    [(tilePos1x + tilePos2x)*0.5,
+                        (tilePos2y + tilePos3y)*0.5, (h1 + h2)*0.5],
+                    returnDistance);
             }
         }
     }
@@ -579,7 +624,7 @@ MapSurfaceTile.prototype.getPixelSize3 = function(node, screenPixelSize) {
         }
     }
 
-    return [camera.scaleFactor2(d) * screenPixelSize, d];
+    return [camera.ndcUnitPerViewUnitAtDistance(d) * screenPixelSize, d];
 };
 
 
@@ -604,7 +649,7 @@ MapSurfaceTile.prototype.updateTexelSize = function() {
             screenPixelSize = draw.ndcToScreenPixel * ((node.bbox ? node.bbox.maxSize : node.bboxMaxSize) / node.displaySize);
         }
 
-        if (camera.viewport.ortho) {
+        if (camera.projection.ortho) {
             var height = camera.viewExtent;
             pixelSize = [(screenPixelSize*2.0) / height, height];
         } else {

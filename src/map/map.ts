@@ -1079,10 +1079,7 @@ class Map {
 
         // the camera projects for the canvas
         const canvasSize = this.renderer.gpu.canvasRenderTarget.apparentSize;
-        camera.setViewport({
-            aspect: canvasSize[0] / canvasSize[1],
-            height: canvasSize[1],
-        });
+        camera.setProjection({ aspect: canvasSize[0] / canvasSize[1] });
 
         const dirty = legacyMap.dirty || legacyMap.dirtyCountdown > 0;
 

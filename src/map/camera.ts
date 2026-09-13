@@ -20,22 +20,22 @@ import type LegacyMap from './legacy-map';
  * operations `pan`, `rotate`, `setAltitudeRef` and `constrain` go
  * through it.
  *
- * The viewport is camera state outside the definition: the render
- * target's aspect ratio and height, and whether the projection is
- * orthographic. `Map.tick` sets it from the canvas.
+ * The projection parameters are camera state outside the definition:
+ * the render target's aspect ratio, which `Map.tick` sets from the
+ * canvas, and whether the projection is orthographic.
  *
  * `geometry` is the physical-SRS derivation of the definition, the
- * viewport and the terrain height under the center: eye, camera axes,
- * distances, near and far planes, the view and projection matrices and
- * the frustum planes. It is cached and rebuilt on first read after
- * anything it depends on changes: the definition, the viewport, an
- * accepted terrain height, or vertical exaggeration. The visibility and
- * scale queries read it.
+ * projection parameters and the terrain height under the center: eye,
+ * camera axes, distances, near and far planes, the view and projection
+ * matrices and the frustum planes. It is cached and rebuilt on first
+ * read after anything it depends on changes: the definition, the
+ * projection parameters, an accepted terrain height, or vertical
+ * exaggeration. The visibility and scale queries read it.
  *
  * The terrain height under the center is sampled by `update`, once per
  * map tick. A camera obtained from `clone` keeps the heights and the
- * viewport it was cloned with and is never updated; freeze mode holds
- * one as the selection camera.
+ * projection parameters it was cloned with and is never updated; freeze
+ * mode holds one as the selection camera.
  */
 class MapCamera {
 
@@ -253,7 +253,7 @@ class MapCamera {
 
         const current = this.definition_;
 
-        // view extent
+        //clamp view extets
         const viewExtent = math.clamp(current.viewExtent,
             limits.minViewExtent, limits.maxViewExtent);
 
@@ -266,9 +266,9 @@ class MapCamera {
 
         if (!bodyRadius) return this;
 
-        // the tilt allowed far from the planet: at the horizon angle of
-        // the current distance the view straightens toward nadir
-        const horizon = Math.asin(bodyRadius / (viewDistance + bodyRadius));
+        //reduce tilt when you are far off the planet
+        const horizon = Math.asin(
+            bodyRadius / (viewDistance + bodyRadius)); //get angle to horion
         let factor = Math.tan(halfFovy) / Math.tan(horizon);
 
         const [thresholdMin, thresholdMax] = limits.tiltConstrainThreshold;
@@ -318,50 +318,48 @@ class MapCamera {
         return this.set({ pitch: samples[0].pitch });
     }
 
-    /** A still copy of the camera: its definition, viewport and terrain
-     * heights. */
+    /** A still copy of the camera: its definition, projection parameters
+     * and terrain heights. */
     clone(): MapCamera {
 
         const copy = new MapCamera(this.map_);
 
         copy.definition_ = this.definition;
-        copy.viewport_ = { ...this.viewport_ };
+        copy.projection_ = { ...this.projection_ };
         copy.terrainAltitude_ = this.terrainAltitude_;
         return copy;
     }
 
     // -----------------------------------------------------------------
-    // Viewport
+    // Projection
     // -----------------------------------------------------------------
 
     /**
-     * Replaces the given parts of the viewport. A position never carries
-     * it, and a clone keeps the one it was cloned with.
+     * Replaces the given projection parameters. A position never carries
+     * them, and a clone keeps the ones it was cloned with.
      */
-    setViewport(viewport: Partial<MapCamera.Viewport>): this {
+    setProjection(projection: Partial<MapCamera.Projection>): this {
 
-        const current = this.viewport_;
+        const current = this.projection_;
 
         const next = {
-            aspect: viewport.aspect ?? current.aspect,
-            height: viewport.height ?? current.height,
-            ortho: viewport.ortho ?? current.ortho,
+            aspect: projection.aspect ?? current.aspect,
+            ortho: projection.ortho ?? current.ortho,
         };
 
         if (next.aspect === current.aspect
-                && next.height === current.height
                 && next.ortho === current.ortho) return this;
 
-        this.viewport_ = next;
+        this.projection_ = next;
         this.invalidate();
         this.legacyMap().markDirty();
         return this;
     }
 
-    /** A copy of the viewport. */
-    get viewport(): MapCamera.Viewport {
+    /** A copy of the projection parameters. */
+    get projection(): MapCamera.Projection {
 
-        return { ...this.viewport_ };
+        return { ...this.projection_ };
     }
 
     // -----------------------------------------------------------------
@@ -401,7 +399,7 @@ class MapCamera {
 
     /**
      * The physical-SRS geometry of the view. Cached; a read after a
-     * change to the definition, the viewport, the accepted terrain
+     * change to the definition, the projection parameters, the accepted terrain
      * height, or vertical exaggeration derives it again.
      */
     get geometry(): MapCamera.Geometry {
@@ -421,35 +419,52 @@ class MapCamera {
     }
 
     /**
-     * How much a unit length at a point is stretched when projected to
-     * the screen: the derivative of the screen x position by the
-     * view-space x coordinate, in normalized device coordinates per
-     * metre. The distance from the eye stands in for the view depth,
-     * which keeps tile resolution independent of the camera rotation.
+     * The derivative of the screen x position in normalized device coordinates
+     * as a function of the view-space x coordinate in meters.
+     *
+     * The distance from the eye stands in for the view depth, which was
+     * intendeded to keep the tile resolution independent of a fixed-camera
+     * rotation. This comes at a cost of accuracy, the value underestimates
+     * towards the edge of the frustum, it would be worth measuring whether
+     * this pays off.
+     *
+     * Current exclusive consumer: the MapSurfaceTile getPixelSize
+     * method, indirectly also updateTexelSize.
      *
      * @param point position relative to the eye
      * @param returnDistance whether to return the distance as well
      * @returns the factor, or `[factor, distance]`; infinite inside the
      *   near plane
      */
-    scaleFactor(
+    ndcUnitPerViewUnit(
         point: math.vec3, returnDistance = false,
     ): number | [number, number] {
 
         // the modelview is a rotation, so the distance from the eye is
         // the point's own length
         const distance = vec3.length(point);
-        const factor = this.scaleFactor2(distance);
+        const factor = this.ndcUnitPerViewUnitAtDistance(distance);
 
         return returnDistance ? [factor, distance] : factor;
     }
 
-    /** `scaleFactor` at a known distance from the eye. */
-    scaleFactor2(distance: number): number {
+    /**
+     * `ndcUnitPerViewUnit` at a known distance from the eye.
+     *
+     * Current consumers: the MapSurfaceTile getPixelSize3 method, and
+     * the label sizing in the renderer's draw and rmap modules.
+     */
+    ndcUnitPerViewUnitAtDistance(distance: number): number {
 
         const geometry = this.geometry;
 
         if (distance < geometry.near) return Number.POSITIVE_INFINITY;
+
+        // the expression "projection(0,0) / depth" is the derivative of the
+        // screen X position by the camera space X coordinate.
+
+        // ('dist' is used instead of camera depth (camPos(2)) to make the tile
+        // resolution independent of camera rotation)
         return geometry.projection[0] / distance;
     }
 
@@ -529,6 +544,10 @@ class MapCamera {
             if (negative) return false;
         }
 
+        // the test is conservative: a box whose corners straddle several
+        // planes passes even when it lies entirely outside the frustum,
+        // past one of its corners. An exact separating-axis test would
+        // reject those - TODO
         return true;
     }
 
@@ -603,8 +622,7 @@ class MapCamera {
         const heightAboveTerrain = eyeAltitude - terrain;
         const distance = Math.max(heightAboveTerrain, viewDistance);
 
-        // near and far planes scale with how far the eye is from the
-        // terrain and from the center
+        //set near and far of camera by distance of orbit
         let factor = Math.max(eyeAltitude, distance) / 600000;
         const near = Math.max(NearPlane, NearPlane * factor * 20);
         factor = Math.max(1, factor);
@@ -612,8 +630,8 @@ class MapCamera {
 
         // world-to-view rotation: view x is right, y is up, z is back.
         // It is the whole modelview: draw sites subtract the eye from
-        // world coordinates before transforming, which keeps the numbers
-        // small near the eye
+        // world coordinates before transforming to avoid the numerical
+        // instability of large coordinate values.
         const modelview = [
             right[0], up[0], -forward[0], 0,
             right[1], up[1], -forward[1], 0,
@@ -621,20 +639,20 @@ class MapCamera {
             0, 0, 0, 1,
         ] as math.mat4;
 
-        const viewport = this.viewport_;
-        const projection = (viewport.ortho
+        const parameters = this.projection_;
+        const projection = (parameters.ortho
             ? math.orthographicMatrix(
-                definition.viewExtent, viewport.aspect, near, far)
+                definition.viewExtent, parameters.aspect, near, far)
             : math.perspectiveMatrix(
-                definition.fovy * 0.5, viewport.aspect, near, far)
+                definition.fovy * 0.5, parameters.aspect, near, far)
         ) as math.mat4;
 
         const mvp = mat4.multiply(
             projection, modelview, mat4.create()) as math.mat4;
 
-        // planes in homogeneous coordinates transform as p' = M^-T p, so
-        // the clip-space planes reach the world through the transposed
-        // mvp
+        // transform the frustum planes to the view space. Planes in homogeneous
+        // coordinates transform as p' = M^{-T} * p, where (using the transpose
+        // of inverse of M)
         const mvpTransposed = mat4.transpose(mvp, mat4.create());
         const frustumPlanes = ClipPlanes.map((plane) =>
             mat4.multiplyVec4(mvpTransposed, plane, [0, 0, 0, 0]));
@@ -658,8 +676,6 @@ class MapCamera {
             modelview32: new Float32Array(modelview),
             projection32: new Float32Array(projection),
             mvp32: new Float32Array(mvp),
-            fovDist: viewport.height * 0.5
-                / Math.tan(math.radians(definition.fovy * 0.5)),
             eyeXY: [eyeNavigation[0], eyeNavigation[1]],
             heightAboveTerrain,
             distance: math.clamp(distance, 0.1, far),
@@ -701,7 +717,7 @@ class MapCamera {
      * @returns the samples, or null when the terrain could not answer
      *   for one of them
      */
-    private sampleClearance(count: number): MapCamera.ClearanceSample[] | null {
+    private sampleClearance(count: number): ClearanceSample[] | null {
 
         const definition = this.definition_;
         const geometry = this.geometry;
@@ -714,7 +730,7 @@ class MapCamera {
             + (definition.altitudeRef === 'terrain'
                 ? this.terrainAltitude_ : 0);
 
-        const samples: MapCamera.ClearanceSample[] = [];
+        const samples: ClearanceSample[] = [];
 
         for (let index = 0; index <= count; index++) {
 
@@ -730,6 +746,9 @@ class MapCamera {
             const terrain = sample[0];
 
             if (!sample[2]) return null;
+
+            // reject samples outside the reference frame terrain range so
+            // the tilt clamp only runs on usable terrain data.
             if (terrain < range[0] || terrain > range[1]) return null;
 
             // the current pitch itself for the last sample; the pitch
@@ -778,9 +797,8 @@ class MapCamera {
         fovy: 45,
     };
 
-    private viewport_: MapCamera.Viewport = {
+    private projection_: MapCamera.Projection = {
         aspect: 1,
-        height: 1,
         ortho: false,
     };
 
@@ -799,18 +817,17 @@ const SampleCount = 8;
 /** Nearest allowed near plane, in metres. */
 const NearPlane = 2;
 
-/** The frustum planes in clip space: far, near, left, right, bottom,
- * top. */
+// prepare frustum planes (in normalized device coordinates)
 const ClipPlanes: readonly math.vec4[] = [
-    [0, 0, 1, 1],
-    [0, 0, -1, 1],
-    [1, 0, 0, 1],
-    [-1, 0, 0, 1],
-    [0, 1, 0, 1],
-    [0, -1, 0, 1],
+    [ 0, 0, 1, 1 ], // far
+    [ 0, 0,-1, 1 ], // near
+    [ 1, 0, 0, 1 ], // left
+    [-1, 0, 0, 1 ], // right
+    [ 0, 1, 0, 1 ], // bottom
+    [ 0,-1, 0, 1 ], // top
 ];
 
-/** Scratch corners for `bboxVisible`, kept to avoid allocation. */
+//reduce garbage collection
 const BoxCorners: math.vec4[] = Array.from(
     { length: 8 }, () => [0, 0, 0, 1]);
 
@@ -832,6 +849,8 @@ function axpby(
     return [a * x[0] + b * y[0], a * x[1] + b * y[1], a * x[2] + b * y[2]];
 }
 
+
+// export types
 
 namespace MapCamera {
 
@@ -863,14 +882,11 @@ namespace MapCamera {
         readonly roll: number;
     };
 
-    /** The render target the camera projects for. */
-    export type Viewport = {
+    /** The projection parameters outside the definition. */
+    export type Projection = {
 
-        /** Width over height. */
+        /** Width over height of the render target. */
         aspect: number;
-
-        /** Height in pixels. */
-        height: number;
 
         /** Whether the projection is orthographic, at `viewExtent`. */
         ortho: boolean;
@@ -882,7 +898,10 @@ namespace MapCamera {
         max: ArrayLike<number>;
     };
 
-    /** The physical-SRS derivation of the definition and the viewport. */
+    /**
+     * The derivation of the definition and the projection parameters.
+     * Coordinates are in the physical SRS unless stated otherwise.
+     */
     export type Geometry = Readonly<{
 
         /** Eye position. */
@@ -900,8 +919,7 @@ namespace MapCamera {
         /** Unit screen-up axis. */
         up: math.vec3;
 
-        /** World-to-view matrix with the eye at the origin: a rotation
-         * that takes coordinates relative to the eye. */
+        /** Model-view matrix with the eye at the origin */
         modelview: math.mat4;
 
         /** View-to-clip matrix. */
@@ -923,10 +941,6 @@ namespace MapCamera {
         projection32: Float32Array;
         mvp32: Float32Array;
 
-        /** Distance from the eye at which one metre spans one pixel of
-         * the viewport height. */
-        fovDist: number;
-
         /** The eye in the navigation SRS, without its height. */
         eyeXY: readonly [number, number];
 
@@ -943,10 +957,11 @@ namespace MapCamera {
         /** Far plane distance. */
         far: number;
 
-        /** Distance of the eye from the physical origin. */
+        /** Distance of the eye from the origin of the physical SRS. */
         eyeDistance: number;
 
-        /** Unit direction of the eye from the physical origin. */
+        /** Unit direction of the eye from the origin of the physical SRS.
+         * Sole consumer of it and of `eyeDistance`: `getPixelSize3`. */
         eyeNormal: math.vec3;
     }>;
 
@@ -958,12 +973,6 @@ namespace MapCamera {
         /** The band of view-to-horizon ratios over which the allowed
          * tilt narrows from 20 degrees above the horizon to nadir. */
         tiltConstrainThreshold: readonly [number, number];
-    };
-
-    /** One sample of the clearance rule in `constrain`. */
-    export type ClearanceSample = {
-        pitch: number;
-        clearance: number;
     };
 
     /**
@@ -987,5 +996,12 @@ namespace MapCamera {
     };
 }
 
+// local types
+
+/** One sample of the clearance rule in `constrain`. */
+type ClearanceSample = {
+        pitch: number;
+        clearance: number;
+};
 
 export default MapCamera;

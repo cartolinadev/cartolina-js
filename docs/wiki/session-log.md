@@ -3,6 +3,19 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-13 — Camera geometry review
+
+Review of the renderer camera dissolution. The camera's `viewport`
+becomes its projection parameters, `MapCamera.Projection`: the aspect
+ratio and the orthographic flag; the pixel height leaves the camera,
+and the surface tree computes the one value that needed it from the
+canvas. `scaleFactor` and `scaleFactor2` are `ndcUnitPerViewUnit` and
+`ndcUnitPerViewUnitAtDistance`. The renderer's `setProjection` is
+`updateImageProjectionMatrix`. The geometry doc states its coordinate
+system and what the eye direction is measured from. Comments of the
+ported frustum, scale, screen-ray, near-plane and constraint code are
+restored from their sources.
+
 ## 2026-09-13 — Test scripts report dev-server compile errors again
 
 The three Playwright test scripts ignore the dev server's reload client

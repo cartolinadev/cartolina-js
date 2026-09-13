@@ -407,8 +407,8 @@ RendererRMap.prototype.addLineLabel = function(subjob, viewExtent) {
     var margin = job.noOverlap ? job.noOverlap[0] : 1;
 
     var targetSize = job.labelSize * 0.5; 
-    var sizeFactor = renderer.mapCamera.scaleFactor2(subjob[5][3]) * 0.5
-        * renderer.apparentSize[1]
+    var sizeFactor = renderer.mapCamera.ndcUnitPerViewUnitAtDistance(
+        subjob[5][3]) * 0.5 * renderer.apparentSize[1]
         * (renderer.apparentSize[0] / renderer.apparentSize[1]);
     var pointsIndex = subjob[9];
     var labelPoints = job.labelPoints;

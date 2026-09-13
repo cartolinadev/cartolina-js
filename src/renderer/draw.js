@@ -2610,8 +2610,9 @@ RendererDraw.prototype.drawGpuSubJobLineLabel = function(gpu, gl, renderer, _, s
         }
 
         var targetSize = job.labelSize * 0.5; 
-        var sizeFactor = renderer.mapCamera.scaleFactor2(pp[3]) * 0.5
-            * renderer.curSize[1] * (renderer.curSize[0] / renderer.curSize[1]);
+        var sizeFactor = renderer.mapCamera.ndcUnitPerViewUnitAtDistance(pp[3])
+            * 0.5 * renderer.curSize[1]
+            * (renderer.curSize[0] / renderer.curSize[1]);
         var labelPoints = job.labelPoints;
         var labelIndex = job.labelIndex;
         var labelMorph = 0;
