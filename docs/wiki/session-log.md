@@ -3,6 +3,18 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-14 — Label budget reads the configured CSS DPI
+
+The features-per-screen budget of the label reduce modes, and the
+no-overlap margins the geodata processor hands the worker, computed
+from a literal 96 pixels per inch multiplied by `devicePixelRatio`.
+They read `rendererCssDpi` now, the runtime option the vertical
+exaggeration's scale denominator already follows, and no longer
+multiply in the ratio: the collision map lays labels out in CSS
+pixels, so the ratio shrank the budget and widened the margins on
+high-density displays. The worker's point size and
+pixels-per-millimetre literals remain; backlog 70.
+
 ## 2026-09-14 — Lens shift and crop factor
 
 The camera's projection parameters gain a lens shift, the frame's

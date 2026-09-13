@@ -345,8 +345,7 @@ class VerticalExaggeration {
      */
     scaleDenominator(extent: number): number {
 
-        const cssDpi = (this.config_.rendererCssDpi as number | undefined)
-            ?? 96;
+        const cssDpi = this.config_.rendererCssDpi;
         const height =
             this.map_.renderer.gpu.canvasRenderTarget.apparentSize[1];
 
@@ -369,8 +368,7 @@ class VerticalExaggeration {
                 && progression[3] && progression[4]))
             throw new Error("Unsupported vertical exaggeration option.");
 
-        const cssDpi = (this.config_.rendererCssDpi as number | undefined)
-            ?? 96;
+        const cssDpi = this.config_.rendererCssDpi;
         const canonicalH = 1113; // CSS px — matches legacy tuning baseline
         const toSd = (ext: number) => ext / (canonicalH / cssDpi * 0.0254);
 

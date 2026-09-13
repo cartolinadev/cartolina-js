@@ -13,7 +13,7 @@ function processGMap(gpu, gl, renderer, screenPixelSize, draw, viewExtent) {
 
     var tileCount = renderer.config.mapFeaturesReduceParams[1]; //31; //labelGridCells
     var featuresPerSquareInch = renderer.config.mapFeaturesReduceParams[0]; //0.6614; //labelsPerSquareInch
-    var ppi = 96 * (window.devicePixelRatio || 1);
+    var ppi = renderer.config.rendererCssDpi;
     var screenLX = renderer.apparentSize[0];
     var screenLY = renderer.apparentSize[1];
     var featureCount = Math.ceil((screenLX/ppi)*(screenLY/ppi)*featuresPerSquareInch); 
@@ -314,7 +314,7 @@ function processGMap4(gpu, gl, renderer, screenPixelSize, draw, viewExtent) {
         return;
     }
 
-    var ppi = 96 * (window.devicePixelRatio || 1);
+    var ppi = renderer.config.rendererCssDpi;
 
     var maxRadius = renderer.config.mapFeaturesReduceParams[0] * ppi; //mapFeatureRadius
     var maxHitcount = renderer.config.mapFeaturesReduceParams[1]; //0.6614; //mapFeatureMaxOverlays
@@ -489,7 +489,7 @@ function processGMap5(gpu, gl, renderer, screenPixelSize, draw, viewExtent) {
         return;
     }
 
-    var ppi = 96 * (window.devicePixelRatio || 1);
+    var ppi = renderer.config.rendererCssDpi;
 
     var screenLX = renderer.apparentSize[0];
     var screenLY = renderer.apparentSize[1];
@@ -699,7 +699,7 @@ function processGMap6(gpu, gl, renderer, screenPixelSize, draw, viewExtent) {
 
     // curSize is in css pixels, hence devicePixelRatio is irrelevant to the calculation
     //var ppi = 96 * (window.devicePixelRatio || 1);
-    var ppi = 96;
+    var ppi = renderer.config.rendererCssDpi;
 
     var screenLX = renderer.apparentSize[0];
     var screenLY = renderer.apparentSize[1];
@@ -1022,7 +1022,7 @@ function processGMap7(gpu, gl, renderer, screenPixelSize, draw, viewExtent) {
 
     var tileCount = renderer.config.mapFeaturesReduceParams[5];
     var featuresPerSquareInch = renderer.config.mapFeaturesReduceParams[1];
-    var ppi = 96 * (window.devicePixelRatio || 1);
+    var ppi = renderer.config.rendererCssDpi;
     var screenLX = renderer.apparentSize[0];
     var screenLY = renderer.apparentSize[1];
     var maxFeatures = Math.ceil((screenLX/ppi)*(screenLY/ppi)*featuresPerSquareInch); 

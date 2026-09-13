@@ -55,10 +55,12 @@ orthographic-safe.
 ## 70. Possible bugs and suboptimalities in glyph rendering
 
 **Opened:** 2026-09-11
-**Status:** open
+**Status:** open; the label budget and margin part of point 2 fixed
+2026-09-15
 **Related:** `src/map/geodata-processor/worker-pointarray.js`,
 `src/map/geodata-processor/worker-linestring.js`,
 `src/renderer/gpu/group.js`, `src/renderer/gpu/shaders.js`,
+`src/renderer/gmap.js`, `src/map/geodata-processor/processor.js`,
 `src/viewer-config.ts`, `tools/font-generator`
 
 Three observations from tracing `label-size`/`line-width` unit
@@ -85,14 +87,19 @@ reach this branch.
 
 **2. The 96 used in that conversion is a separate, hardcoded
 constant.** It is not tied to `rendererCssDpi`
-(`viewer-config.ts:419`, default 96, runtime-configurable), which only
+(`viewer-config.ts:419`, default 96, runtime-configurable), which
 feeds `vertical-exaggeration.ts`'s screen-to-physical-distance
-calculation. The two currently agree only because both default to 96.
-Not a bug by itself, but worth a deliberate decision on whether the
-point-to-pixel conversion should read `rendererCssDpi` instead of a
-literal 96 — that is a design question (should point-sized text
-calibrate to the same physical-DPI assumption as vertical
-exaggeration?), not a pure bugfix.
+calculation and, since 2026-09-14, the label budget in `gmap.js` and
+the no-overlap margins the geodata processor hands the worker, both in
+CSS pixels at that DPI. The `devicePixelRatio` factor they used to
+multiply in shrank the budget and widened the margins on high-density
+displays, since the collision map lays labels out in CSS pixels; it is
+gone as of 2026-09-15. The worker's point-to-pixel conversion and its
+pixels-per-millimetre (`worker-main.js:482`) still use the literal, so
+the two agree only because both default to 96. Worth a deliberate
+decision on whether point-sized text should calibrate to the same
+physical-DPI assumption as vertical exaggeration and the label budget;
+the worker would receive the value with its config message.
 
 **3. Glyph antialiasing gamma is not divided by `devicePixelRatio`.**
 `group.js:486` computes

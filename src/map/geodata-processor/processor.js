@@ -227,8 +227,8 @@ MapGeodataProcessor.prototype.setStylesheet = function(stylesheet, fontsOnly) {
 
     this.busy = true;
 
-    var ppi = 96 * (window.devicePixelRatio || 1);
     var config = this.map.config;
+    var ppi = config.rendererCssDpi;
     var params = config.mapFeaturesReduceParams;
     var isDef = (function(val){ return (typeof val !== 'undefined') });
     var rmode = config.mapFeaturesReduceMode;
