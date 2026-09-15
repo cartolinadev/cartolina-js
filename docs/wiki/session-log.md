@@ -3,6 +3,18 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-15 — Descent taken out of the terrain traversal
+
+The three per-tile decisions the traversal made itself, whether a tile
+is culled, whether the pass wants tiles finer than it, and whether the
+pass may request its resources, are asked of a `TerrainDescent` the
+pass supplies next to its sink. `ViewDescent` carries the rules as they
+were: the frustum cull against the selection camera, the texel-size fit
+with the structural-descent brake, and one load switch per pass, which
+replaces the pass-wide `doNotLoad` flag. The colour, depth and elevation
+passes construct it, the elevation pass with loading off. This is the
+seam the elevation pass's probes for off-view positions plug into.
+
 ## 2026-09-15 — Registered terrain sample sets
 
 The first step of moving the camera's terrain height to the elevation

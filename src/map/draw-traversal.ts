@@ -5,6 +5,7 @@
 import type Map from './map';
 import type MapSurfaceTree from './surface-tree';
 import type MapSurfaceTile from './surface-tile';
+import type MapMetanode from './metanode';
 import type DrawTraversalMaskPool from './draw-traversal-mask';
 import { TileRenderRig } from './tile-render-rig';
 import type GpuTexture from '../renderer/gpu/texture';
@@ -18,9 +19,9 @@ import * as preV6Watertight from './pre-v6-watertight';
  * helper tree (see `Map.resolvePlainSurfaceTrees`). The descent walks
  * those trees in lockstep over one combined sequence of tile positions:
  * at each `(lod, x, y)` it asks every still-active surface what it
- * knows about the position, decides whether at least one of them needs
- * a finer LOD, and recurses into quadrants only the active set can
- * still contribute to.
+ * knows about the position, asks the pass's descent whether it wants
+ * a finer LOD from at least one of them, and recurses into quadrants
+ * only the active set can still contribute to.
  *
  * On backtrack each surface that is at its natural leaf at the current
  * node draws against the accumulated mask; surfaces that still have
@@ -36,7 +37,7 @@ import * as preV6Watertight from './pre-v6-watertight';
  * @param plainTrees Per-plain-surface helper trees, ordered
  *     back-to-front (front surface at the last index).
  * @param maskPool Mask pool owned by the typed `Map`.
- * @param pass Sink and pass-owned state for this traversal.
+ * @param pass Sink, descent and pass-owned state for this traversal.
  */
 
 export function drawTerrainTraversal(
@@ -52,7 +53,7 @@ export function drawTerrainTraversal(
     const draw = legacyMap.draw;
     const renderer = legacyMap.renderer;
     const entryTarget = renderer.gpu.currentRenderTarget;
-    const cameraPos = map.selectionCamera.geometry.eye;
+    const descent = pass.descent;
     const fallbackCadence = map.config.mapFallbackCadence;
 
     // Root rule (RFC 9): every configured terrain surface is a candidate
@@ -71,14 +72,13 @@ export function drawTerrainTraversal(
 
         // A pending root leaves the frame undecided rather than letting the
         // traversal run on a partial root set.
-        if (!tile.isMetanodeReady(tree, 0, pass.doNotLoad) || !tile.metanode)
+        if (!tile.isMetanodeReady(tree, 0, !descent.mayLoad(tile))
+                || !tile.metanode)
             return;
 
-        // Classified root: off-screen is culled out of the active set, a
-        // visible one joins it.
-        if (!tile.bboxVisible(tile.id, cameraPos, tile.metanode)) {
-            continue;
-        }
+        // Classified root: a culled one is left out of the active set,
+        // the others join it.
+        if (descent.culled(tile, tile.metanode)) continue;
 
         tile.updateTexelSize();
         rootActive.push({ tree, tile });
@@ -97,7 +97,6 @@ export function drawTerrainTraversal(
         depth: 0,
         maskPool,
         texelSizeFit: draw.texelSizeFit,
-        cameraPos,
         fallbackCadence,
     });
 
@@ -112,8 +111,8 @@ export type TerrainTraversalPass = {
     /** Produces this pass's output from the selected tiles. */
     sink: TerrainTraversalSink;
 
-    /** Suppresses every resource request for the whole pass. */
-    doNotLoad: boolean;
+    /** Decides which tiles this pass descends into and may load. */
+    descent: TerrainDescent;
 
     /** Present on the colour frame only. */
     accounting?: TerrainTraversalAccounting;
@@ -121,9 +120,30 @@ export type TerrainTraversalPass = {
 
 
 /**
+ * The interest of a pass in the tiles `drawTerrainTraversal` visits.
+ * The traversal asks it with a tile's ready metanode whether the tile
+ * is out of the pass's interest, and whether the pass wants tiles finer
+ * than it; and asks for any tile, before its metanode exists, whether
+ * the pass may request its resources.
+ */
+export type TerrainDescent = {
+
+    /** Whether this pass has no interest in the tile. */
+    culled(tile: MapSurfaceTile, node: MapMetanode): boolean;
+
+    /** Whether this pass wants tiles finer than this one. */
+    wantsFiner(tile: MapSurfaceTile, node: MapMetanode): boolean;
+
+    /** Whether this pass may request resources for the tile. */
+    mayLoad(tile: MapSurfaceTile): boolean;
+};
+
+
+/**
  * Produces one kind of output from the tiles `drawTerrainTraversal`
  * selects. It owns its render target, its program, and any effects of
- * its own; descent, terrain-source order, fallback selection, coverage
+ * its own; the pass's descent decides which tiles it culls, wants finer
+ * and may load, and terrain-source order, fallback selection, coverage
  * masks, and watertightness stay in the traversal.
  */
 export type TerrainTraversalSink = {
@@ -236,8 +256,9 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
     recordSurfaces(context);
 
     // Combined descent decision: any active surface that still has a
-    // child and would benefit from finer detail forces descent. We
-    // descend into quadrants whose child set is non-empty.
+    // child and that the pass wants finer forces descent. We descend
+    // into quadrants whose child set is non-empty.
+    const descent = context.pass.descent;
     let shouldDescend = false;
 
     // is there a fitting surface with watertight coverage? This
@@ -250,7 +271,7 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
     for (const entry of active) {
 
         if (entry.tile.metanode!.hasChildren()
-                && needsFinerDetail(entry.tile, texelSizeFit))
+                && descent.wantsFiner(entry.tile, entry.tile.metanode!))
             shouldDescend = true;
 
         if (entry.tile.metanode!.watertight
@@ -383,15 +404,16 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
         const entry = active[i];
         const node = entry.tile.metanode!;
         const naturalLeaf = !(node.hasChildren()
-            && entry.tile.texelSize > texelSizeFit);
+            && descent.wantsFiner(entry.tile, node));
 
         const readiness = naturalLeaf ? ReadinessFull : ReadinessFallback;
 
         // Load only natural leaves, cadence fallbacks, and fallback draws
         // at a watertight-fit stop. Other off-cadence fallback draws only
-        // probe resources already resident while descent continues. A pass
-        // that loads nothing keeps every draw at the probing level.
-        const preventLoad = context.pass.doNotLoad
+        // probe resources already resident while descent continues. A
+        // tile the pass may not load for keeps its draw at the probing
+        // level.
+        const preventLoad = !descent.mayLoad(entry.tile)
             || (!naturalLeaf && !fallbackLod && !hasWatertightFit);
 
         const renderedCoverage =
@@ -453,7 +475,8 @@ function collectChildActive(
     quadrant: number,
 ): ChildQuadrant {
 
-    const { active, cameraPos } = context;
+    const { active } = context;
+    const descent = context.pass.descent;
     const childActive: ActiveSurface[] = [];
 
     let sawCulledChild = false;
@@ -471,7 +494,7 @@ function collectChildActive(
         }
 
         const childTile = getReadyChild(
-            entry.tree, entry.tile, quadrant, context.pass.doNotLoad);
+            entry.tree, entry.tile, quadrant, descent);
 
         if (!childTile || !childTile.metanode) {
 
@@ -479,11 +502,10 @@ function collectChildActive(
             continue;
         }
 
-        if (!childTile.bboxVisible(childTile.id, cameraPos,
-                childTile.metanode)) {
+        if (descent.culled(childTile, childTile.metanode)) {
 
             sawCulledChild = true;
-            continue;            // finer child loaded and off-screen (culled)
+            continue;            // finer child loaded and culled
         }
 
         childTile.updateTexelSize();
@@ -620,20 +642,22 @@ function renderTile(
  * Returns the child tile at `quadrant` if it is allocated and its
  * metanode for this position is ready; otherwise null.
  *
- * A pass that loads nothing sees only metanodes another pass already
- * brought in, and leaves the tile's surface classification alone.
+ * A child the pass may not load for is seen only through a metanode
+ * another pass already brought in, and its surface classification is
+ * left alone.
  */
 function getReadyChild(
     tree: MapSurfaceTree,
     tile: MapSurfaceTile,
     quadrant: number,
-    doNotLoad: boolean,
+    descent: TerrainDescent,
 ): MapSurfaceTile | null {
 
     const child = tile.children[quadrant];
     if (!child) return null;
 
-    if (!child.isMetanodeReady(tree, child.id[0], doNotLoad)) return null;
+    if (!child.isMetanodeReady(tree, child.id[0], !descent.mayLoad(child)))
+        return null;
     if (!child.metanode) return null;
 
     return child;
@@ -670,27 +694,6 @@ function recordSurfaces(context: NodeContext): void {
 }
 
 
-/**
- * Tests whether a tile should force structural descent.
- *
- * Geometry-bearing nodes use measured screen-space error. Geometry-less
- * nodes use the structural estimate against a fraction of the normal fit
- * threshold. A zero brake makes that threshold zero, so structural descent
- * remains unbounded.
- */
-function needsFinerDetail(
-    tile: MapSurfaceTile,
-    texelSizeFit: number,
-): boolean {
-
-    if (tile.texelSize !== Infinity)
-        return tile.texelSize > texelSizeFit;
-
-    const brake = tile.map.config.mapStructuralDescentBrake;
-    return tile.fallbackTexelSize > texelSizeFit * brake;
-}
-
-
 /** One participating surface at a tile position during traversal. */
 type ActiveSurface = {
     tree: MapSurfaceTree;
@@ -716,7 +719,6 @@ type NodeContext = {
     depth: number;
     maskPool: DrawTraversalMaskPool;
     texelSizeFit: number;
-    cameraPos: [number, number, number];
     fallbackCadence: number;
 };
 

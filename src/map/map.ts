@@ -34,6 +34,7 @@ import type {
 } from './draw-traversal';
 import ColorTerrainSink from './color-terrain-sink';
 import DepthTerrainSink from './depth-terrain-sink';
+import ViewDescent from './view-descent';
 import ElevationStore from './elevation-store';
 import type MapGeodataBuilder from './geodata-builder';
 import type RasterSource from './raster-source';
@@ -1307,7 +1308,7 @@ class Map {
 
         this.drawTerrain({
             sink: new DepthTerrainSink(this),
-            doNotLoad: false,
+            descent: this.viewDescent(true),
         });
     }
 
@@ -1527,7 +1528,10 @@ class Map {
             this.renderer.initFrame();
             legacyMap.draw.initFrame();
 
-            this.drawTerrain({ sink: store.sink, doNotLoad: true });
+            this.drawTerrain({
+                sink: store.sink,
+                descent: this.viewDescent(false),
+            });
         });
     }
 
@@ -2023,7 +2027,7 @@ class Map {
 
         this.drawTerrain({
             sink: new ColorTerrainSink(this),
-            doNotLoad: false,
+            descent: this.viewDescent(true),
             accounting,
         });
 
@@ -2031,6 +2035,17 @@ class Map {
         stats.usedNodes = accounting.usedNodes;
         stats.processedNodes = accounting.processedNodes;
         stats.processedMetatiles = accounting.processedMetatiles;
+    }
+
+    /**
+     * The descent of a pass that follows the selection camera.
+     *
+     * @param loads whether the pass may request tile resources
+     */
+    private viewDescent(loads: boolean): ViewDescent {
+
+        return new ViewDescent(
+            this.selectionCamera, this.map!.draw.texelSizeFit, loads);
     }
 
     /**
