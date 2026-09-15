@@ -23,6 +23,36 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
+<a id="backlog-72"></a>
+## 72. BUG: the credits strip differs between captures of the same scene
+
+**Opened:** 2026-09-15
+**Status:** open
+**Related:** `src/map/legacy-map.js` (`applyCredits`, `getVisibleCredits`),
+`src/map/color-terrain-sink.ts`, `src/viewer/ui/control/credits.js`
+
+### Symptom
+
+Two captures of the `complex-terrain` and `full-terrain` test cases
+with pixel-identical terrain and labels showed different imagery
+credits: one named the Sentinel-2 cloudless source first, the other
+the ESA WorldCover source. Reruns matched again. The screenshot gate
+compares whole images, so the strip alone fails a comparison.
+
+### Candidate mechanism
+
+A drawn tile records, per credit, the specificity of each raster
+source active on it, and the map keeps the largest value per credit
+over the frame. The strip shows the credits sorted by that value,
+descending, folding all but the first into "and others" when the
+text is long. The sort keeps insertion order for equal values, and
+insertion order is the order in which the drawn tiles recorded the
+credits that frame, so two sources of equal specificity can swap
+between frames. Whether the two sources tie, and whether the last
+frame before capture had every texture active, is not yet measured.
+
+---
+
 <a id="backlog-71"></a>
 ## 71. BUG: labels do not draw under the orthographic projection
 
