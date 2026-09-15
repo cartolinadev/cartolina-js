@@ -233,9 +233,12 @@ deleted; remaining draw modules still serve geodata paths. See
 
 `Map` owns an `ElevationStore` (`src/map/elevation-store.ts`) once the
 reference frame is ready. It is a bounded GPU height field built from the
-terrain that is ready for normal rendering. Consumers retain a position
-list and call `Viewer.updateTerrainSamples`; covered samples are updated
-in place and misses retain their last answer.
+terrain that is ready for normal rendering. Consumers register a
+position list through `Viewer.registerTerrainSamples`; the map updates
+every registered set from the store each tick, covered samples are
+updated in place and misses retain their last answer. The camera keeps
+one such set registered for the segment from its center to the eye's
+footprint.
 
 Population rides the terrain traversal with a third sink, so the store
 follows the same tile selection, source order, fallback, and coverage

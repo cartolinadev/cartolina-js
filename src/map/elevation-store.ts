@@ -90,12 +90,11 @@ class ElevationStore {
         // store empty -> bail out without armig the updateStarted guard
         if (this.resident_.size === 0) return Promise.resolve(false);
 
-        const retainedState = this.sampleSetStates_.get(sampleSet);
-        const count = sampleCount(sampleSet);
+        const count = sampleSet.sampleHeight.length;
 
-        const validate = !retainedState
-                || retainedState.positions !== sampleSet.positions
-                || retainedState.count !== count;
+        // positions are checked once per retained state; a store reset
+        // drops the state, so the next update checks them again
+        const validate = !this.sampleSetStates_.has(sampleSet);
 
         const state = this.sampleSetState(sampleSet, count);
         const refs = this.refs_.get(sampleSet)!;
@@ -389,37 +388,15 @@ class ElevationStore {
         count: number,
     ): SampleSetState {
 
-        // Answers live on the sample set, so a store reset leaves the last
-        // heights in place until the units that answered come back.
-        if (!sampleSet.sampleHeight
-                || sampleSet.sampleHeight.length !== count
-                || !sampleSet.sampleGsd
-                || sampleSet.sampleGsd.length !== count) {
-
-            sampleSet.sampleHeight = new Float32Array(count).fill(NaN);
-            sampleSet.sampleGsd = new Float32Array(count);
-        }
-
-        // Resolved references also outlive a reset, so an unchanged set
-        // does not repeat coordinate conversion after every source change.
-        let refs = this.refs_.get(sampleSet);
-
-        if (!refs || refs.positions !== sampleSet.positions
-                || refs.count !== count) {
-
-            refs = makeSampleRefs(sampleSet, count);
-            this.refs_.set(sampleSet, refs);
-        }
+        // Resolved references outlive a reset, so an unchanged set does
+        // not repeat coordinate conversion after every source change.
+        if (!this.refs_.has(sampleSet))
+            this.refs_.set(sampleSet, makeSampleRefs(sampleSet, count));
 
         let state = this.sampleSetStates_.get(sampleSet);
-
-        if (state && state.positions === sampleSet.positions
-                && state.count === count)
-            return state;
+        if (state) return state;
 
         state = {
-            positions: sampleSet.positions,
-            count,
             updateStarted: -Infinity,
             updateGeneration: -1,
         };
@@ -858,8 +835,8 @@ class ElevationStore {
 
         // The GPU readback is already Float32 and the gsd is rounded to
         // it, so a re-resolution to the same answer flags no change.
-        const heights = update.sampleSet.sampleHeight!;
-        const gsds = update.sampleSet.sampleGsd!;
+        const heights = update.sampleSet.sampleHeight;
+        const gsds = update.sampleSet.sampleGsd;
 
         if (heights[index] !== height
                 || gsds[index] !== candidate.actualGsd) {
@@ -879,8 +856,8 @@ class ElevationStore {
 
         // Settled: every sample has a height within one gsd step of ask.
         const set = update.sampleSet;
-        const gsd = set.sampleGsd!;
-        const height = set.sampleHeight!;
+        const gsd = set.sampleGsd;
+        const height = set.sampleHeight;
         const limit = 2 * update.desiredGsd;
         let settled = limit > 0;
 
@@ -888,6 +865,7 @@ class ElevationStore {
             settled = gsd[index] < limit && !Number.isNaN(height[index]);
 
         set.settled = settled;
+        if (update.changed) set.generation++;
 
         update.resolve(update.changed);
     }
@@ -1128,8 +1106,6 @@ type UnitContent = {
  * indexed into a small per-set node table; a spatial-division set reads
  * those from the set directly and leaves the geographic fields null. */
 type SampleRefs = {
-    positions: readonly ElevationStore.Position[] | Float64Array;
-    count: number;
     key: Float64Array;
     generation: Int32Array;
     nodes: MapDivisionNode[] | null;
@@ -1168,10 +1144,6 @@ type ResidentUnit = {
  * `sampleSetStates_` is a `WeakMap`, so an owner that never calls it
  * still does not leak once nothing else references the `SampleSet`. */
 type SampleSetState = {
-    positions: readonly ElevationStore.Position[] | Float64Array;
-
-    /** Sample count this state was validated against. */
-    count: number;
 
     /** `performance.now()` of when update for this set most recently began. */
     updateStarted: number;
@@ -1261,8 +1233,6 @@ function makeSampleRefs(
     const geographic = sampleSet.coordinateSpace !== 'spatial-division';
 
     return {
-        positions: sampleSet.positions,
-        count,
         key: new Float64Array(count).fill(-1),
         generation: new Int32Array(count).fill(-1),
         nodes: geographic ? [] : null,
@@ -1308,14 +1278,6 @@ function sameContent(
 }
 
 
-function sampleCount(sampleSet: ElevationStore.SampleSet): number {
-
-    return sampleSet.coordinateSpace === 'spatial-division'
-        ? sampleSet.positions.length / 2
-        : sampleSet.positions.length;
-}
-
-
 function validPosition(
     sampleSet: ElevationStore.SampleSet,
     index: number,
@@ -1350,24 +1312,37 @@ namespace ElevationStore {
     /** A geographic position in the meaning of RFC 13 section 3.1. */
     export type Position = readonly [number, number];
 
-    /** Common retained storage for one stable position list. */
+    /**
+     * Common retained storage for one stable position list. The answers
+     * live on the set, so a store reset leaves the last heights in place
+     * until the units that answered come back.
+     */
     export abstract class SampleSetBase<Positions> {
 
         /** Resolved height per position, NaN where no terrain covers it.
-         * The store allocates and fills it; callers read it. */
-        sampleHeight?: Float32Array;
+         * The store fills it; callers read it. */
+        readonly sampleHeight: Float32Array;
 
         /** Ground sample distance each resolved height was taken at. */
-        sampleGsd?: Float32Array;
+        readonly sampleGsd: Float32Array;
 
         /** True once every sample holds a finite height at the store's
          * best resolution for the current desiredGsd. Store-written. */
-        settled?: boolean;
+        settled = false;
+
+        /** Counts the updates that changed a height or a gsd.
+         * Store-written. */
+        generation = 0;
 
         protected constructor(
             readonly positions: Positions,
             public desiredGsd: number,
-        ) {}
+            count: number,
+        ) {
+
+            this.sampleHeight = new Float32Array(count).fill(NaN);
+            this.sampleGsd = new Float32Array(count);
+        }
     }
 
     /** Geographic positions resolved by the store. */
@@ -1378,7 +1353,7 @@ namespace ElevationStore {
 
         constructor(positions: readonly Position[], desiredGsd: number) {
 
-            super(positions, desiredGsd);
+            super(positions, desiredGsd, positions.length);
         }
     }
 
@@ -1394,7 +1369,7 @@ namespace ElevationStore {
             readonly node: MapDivisionNode,
         ) {
 
-            super(positions, desiredGsd);
+            super(positions, desiredGsd, positions.length / 2);
         }
     }
 

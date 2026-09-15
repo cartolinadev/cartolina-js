@@ -3,6 +3,21 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-15 — Registered terrain sample sets
+
+The first step of moving the camera's terrain height to the elevation
+store: sets the map keeps current itself replace the per-call
+`Viewer.updateTerrainSamples`. `Map.registerTerrainSamples` copies the
+positions into a store sample set and updates every registered set each
+tick; `releaseTerrainSamples` stops it. A sample set allocates its
+arrays when constructed and carries a `generation` counter the store
+bumps when an update changes a height or gsd. The store's re-validation
+of a set's positions and count, which only a caller-mutated plain object
+could trigger, is gone. The waypoint demo and the measure control's area
+tool register their sets. The camera registers the positions of its
+clearance samples at the gsd of the LOD it reads navigation tiles at,
+and still takes its heights from those tiles.
+
 ## 2026-09-15 — Style check flags braced single-statement assignments
 
 The pre-commit style warning for a braced single-statement `if` body

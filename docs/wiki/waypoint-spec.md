@@ -148,8 +148,8 @@ Also adds:
 checkVisibility(pos: vec3): boolean | null
 ```
 
-The point is navigation space, carrying the terrain height
-`updateTerrainSamples` resolved for it. It is tested against the last
+The point is a geographic coordinate with the terrain height the
+elevation store returned for it. It is tested against the last
 depth hitmap copy and the camera that drew it, so the answer lags the
 view by up to the copy interval but never mixes two cameras. Null
 means no depth copy exists yet.

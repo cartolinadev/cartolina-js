@@ -79,15 +79,15 @@
  *   Markers are HTML elements overlaid on top of the WebGL canvas.
  *
  *   A two-element "coords" marker sits on the terrain. Its height comes
- *   from updateTerrainSamples, which answers from the terrain the map
- *   has drawn, so the marker and the terrain agree. That answer is a
- *   navigation-space height and is used as one, with no public-space
- *   conversion in between. The height arrives
- *   asynchronously and improves as finer terrain loads; the marker is
- *   hidden until the first answer and stays where it is until a better
- *   one arrives. Those markers are also tested against the terrain with
- *   checkVisibility, so one behind a ridge or on the far side of the
- *   globe is hidden.
+ *   from a terrain sample set registered with registerTerrainSamples,
+ *   which the map keeps answering from the terrain it has drawn, so the
+ *   marker and the terrain agree. That answer is a navigation-space
+ *   height and is used as one, with no public-space conversion in
+ *   between. The height arrives asynchronously and improves as finer
+ *   terrain loads; the marker is hidden until the first answer and
+ *   stays where it is until a better one arrives. Those markers are
+ *   also tested against the terrain with checkVisibility, so one behind
+ *   a ridge or on the far side of the globe is hidden.
  *
  *   A three-element "coords" marker keeps its authored height and is
  *   tested against the camera's near plane alone (canvas[2] <= 1). Use
@@ -149,7 +149,7 @@ export class WaypointMap {
         this._markerOverlay = null;
         this._markerEls = [];
         this._terrainMarkers = [];
-        this._terrainSampleSet = null;
+        this._terrainSamples = null;
         this._terrainSampleSlots = null;
         this._tickUnsub = null;
         this._keyHandler = null;
@@ -205,6 +205,10 @@ export class WaypointMap {
             this._markerOverlay = null;
         }
         if (this._viewer) {
+            if (this._terrainSamples) {
+                this._viewer.releaseTerrainSamples(this._terrainSamples);
+                this._terrainSamples = null;
+            }
             this._viewer[Symbol.dispose]();
             this._viewer = null;
         }
@@ -271,7 +275,6 @@ export class WaypointMap {
         this._buildMarkers(config.markers ?? []);
 
         this._tickUnsub = this._viewer.on('tick', () => {
-            this._refreshTerrainHeights();
             this._updateMarkers();
         });
 
@@ -340,36 +343,23 @@ export class WaypointMap {
         }
 
         // Markers whose coords carry no height sit on the terrain, so
-        // they take one shared elevation query.
+        // they share one registered sample set the map keeps current.
         this._terrainMarkers = markers
             .map((marker, index) => ({ marker, index }))
             .filter(({ marker }) =>
                 marker.coords && marker.coords.length === 2);
 
-        this._terrainSampleSet = {
-            positions: this._terrainMarkers.map(
-                ({ marker }) => [marker.coords[0], marker.coords[1]]),
-            desiredGsd: 0
-        };
+        if (this._terrainMarkers.length > 0)
+            this._terrainSamples = this._viewer.registerTerrainSamples(
+                this._terrainMarkers.map(
+                    ({ marker }) => [marker.coords[0], marker.coords[1]]),
+                0);
+
         this._terrainSampleSlots = new Array(markers.length).fill(-1);
 
         this._terrainMarkers.forEach(({ index }, slot) => {
             this._terrainSampleSlots[index] = slot;
         });
-    }
-
-    /**
-     * Keeps the terrain height of every two-dimensional marker current.
-     *
-     * One retained sample set covers every such marker. The store shares
-     * repeated calls while an update is in flight and skips a settled set
-     * until terrain units change.
-     */
-    _refreshTerrainHeights() {
-        if (!this._terrainSampleSet) return;
-        if (this._terrainSampleSet.positions.length === 0) return;
-
-        this._viewer.updateTerrainSamples(this._terrainSampleSet);
     }
 
     _updateMarkers() {
@@ -421,7 +411,7 @@ export class WaypointMap {
                 // on the terrain: wait for the first elevation answer
                 const slot = this._terrainSampleSlots[i];
                 const height =
-                    this._terrainSampleSet?.sampleHeight?.[slot] ?? NaN;
+                    this._terrainSamples?.sampleHeight[slot] ?? NaN;
 
                 if (Number.isNaN(height)) {
                     el.style.visibility = 'hidden';

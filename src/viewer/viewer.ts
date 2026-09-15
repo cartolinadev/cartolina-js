@@ -678,24 +678,38 @@ class Viewer {
     }
 
     /**
-     * Updates terrain heights for a retained set of geographic positions.
+     * Registers positions whose terrain heights the map keeps current.
      *
      * Positions and heights are navigation space: on a geocentric frame,
      * longitude and latitude on the reference ellipsoid and geodetic
-     * height above it. `sampleHeight` and `sampleGsd` are created on the
-     * first call and updated in place. Keep the same sample set while
-     * its positions remain unchanged; a position no terrain covers reads
-     * NaN in `sampleHeight`.
+     * height above it. In the returned set, `sampleHeight` reads NaN for
+     * a position until the terrain covering it is drawn, then holds its
+     * height at the resolution `sampleGsd` records and refines as finer
+     * terrain loads; `generation` counts the changes. Positions are
+     * fixed for the set's life: register a moved position anew, and
+     * release a set once it is no longer read.
      *
-     * @param sampleSet caller-owned positions, requested gsd, and samples
-     * @returns whether at least one height or actual gsd changed
+     * @param positions `[lon, lat]` each
+     * @param desiredGsd ground sample distance asked for, in the units
+     *   of the reference frame's spatial division; zero asks for the
+     *   finest terrain there is
+     * @returns the registered set, read synchronously
      */
-    updateTerrainSamples(
-        sampleSet: Viewer.TerrainSampleSet,
-    ): Promise<boolean> {
+    registerTerrainSamples(
+        positions: readonly (readonly [number, number])[],
+        desiredGsd: number,
+    ): Map.TerrainSamples {
 
         this.assertAlive();
-        return this.map_.updateTerrainSamples(sampleSet);
+        return this.map_.registerTerrainSamples(positions, desiredGsd);
+    }
+
+    /** Stops updating a set from `registerTerrainSamples`; its arrays
+     * keep their last values. */
+    releaseTerrainSamples(samples: Map.TerrainSamples): void {
+
+        this.assertAlive();
+        this.map_.releaseTerrainSamples(samples);
     }
 
     /**
@@ -709,7 +723,7 @@ class Viewer {
      * measured, matching the exaggerated surface the depth pass drew.
      *
      * The point carries its own terrain height in `pos[2]`, in the
-     * navigation space `updateTerrainSamples` answers in; resolve it
+     * navigation space registered terrain samples answer in; resolve it
      * there first. This method does not derive a height and never
      * consults navigation tiles.
      *
@@ -1315,20 +1329,6 @@ namespace Viewer {
      */
     export type VisibilityProfile = Map.VisibilityProfile;
 
-    /** Caller-owned retained terrain samples for stable positions. The
-     * store allocates and fills the two parallel arrays; callers read
-     * them. `sampleHeight[i]` is NaN where no terrain covers position
-     * `i`, and `sampleGsd[i]` is the ground sample distance its height
-     * was taken at. `settled` is store-written: true once every sample
-     * holds a height at the store's best resolution for `desiredGsd`. */
-    export type TerrainSampleSet = {
-        positions: readonly (readonly [number, number])[];
-        desiredGsd: number;
-        sampleHeight?: Float32Array;
-        sampleGsd?: Float32Array;
-        settled?: boolean;
-    };
-
     /**
      * The public runtime configuration map accepted and returned by
      * `setParam` and `getParam`: a deliberate subset of the config
@@ -1345,6 +1345,7 @@ namespace Viewer {
     export type PositionInput = Map.PositionInput;
     export type CameraDefinition = Map.CameraDefinition;
     export type AltitudeRef = Map.AltitudeRef;
+    export type TerrainSamples = Map.TerrainSamples;
     export type FlyToOptions = Map.FlyToOptions;
     export type OverlaySpec = Map.OverlaySpec;
     export type ViewerEventMap = Map.ViewerEventMap;

@@ -103,7 +103,7 @@ var UIControlMeasure = function(ui, visible, visibleLock) {
     this.tool = 0;
     this.metric = true;
     this.mapUpdateDestructor = null;
-    this.areaSampleSet = null;
+    this.areaSamples = null;
     this.areaUpdateDestructor = null;
 
     this.listPanel = this.control.getElement('vts-measure-text-holder');
@@ -421,104 +421,82 @@ UIControlMeasure.prototype.onCompute = function(button) {
             var self = this;
             this.stopAreaSampling(map);
 
-            var sampleSet = {
-                positions: this.navCoords.map(function(coords) {
+            // the vertices' terrain heights arrive over the following
+            // ticks; the area is computed once every vertex has one
+            var samples = this.browser.registerTerrainSamples(
+                this.navCoords.map(function(coords) {
                     return [coords[0], coords[1]];
-                }),
-                desiredGsd: 0
-            };
-            this.areaSampleSet = sampleSet;
-            var pending = false;
+                }), 0);
+            this.areaSamples = samples;
 
             var updateArea = function() {
-                if (pending || self.areaSampleSet !== sampleSet) return;
-                pending = true;
+                if (self.areaSamples !== samples) return;
 
-                self.browser.updateTerrainSamples(sampleSet).then(function() {
-                    pending = false;
-                    if (self.areaSampleSet !== sampleSet) return;
+                var heights = samples.sampleHeight;
+                if (heights.some(function(h) { return Number.isNaN(h); }))
+                    return;
 
-                    var heights = sampleSet.sampleHeight;
-                    if (!heights
-                        || heights.length !== sampleSet.positions.length
-                        || heights.some(function(h) {
-                            return Number.isNaN(h); })) {
+                var fixedCoords = self.navCoords.map(
+                    function(coords, index) {
+                        return [coords[0], coords[1], heights[index]];
+                    });
+                var geodata = map.createGeodata();
+                geodata.addPolygon3(
+                    fixedCoords, [], null, 'fix', {}, 'tmp-polygon');
 
-                        if (!self.areaUpdateDestructor) {
-                            self.areaUpdateDestructor = self.browser.on(
-                                'map-update', updateArea);
-                        }
+                self.stopAreaSampling(map);
 
-                        return;
-                    }
+                var s = '  ';
 
-                    var fixedCoords = self.navCoords.map(
-                        function(coords, index) {
-                            return [coords[0], coords[1], heights[index]];
-                        });
-                    var geodata = map.createGeodata();
-                    geodata.addPolygon3(
-                        fixedCoords, [], null, 'fix', {}, 'tmp-polygon');
+                for (var k = 0, lk = ('' + self.counter).length;
+                        k < lk; k++) {
+                    s += ' ';
+                }
 
-                    self.stopAreaSampling(map);
+                s += '------------------------';
 
-                    var s = '  ';
+                var poly = geodata.extractGeometry('tmp-polygon');
+                var area = poly.getSurfaceArea();
 
-                    for (var k = 0, lk = ('' + self.counter).length;
-                            k < lk; k++) {
-                        s += ' ';
-                    }
+                if (self.metric) {
+                    s += '\n  area: ' + area.toFixed(2) + ' m\u00B2';
 
-                    s += '------------------------';
+                    if (area > 100)
+                        s += '\n        ' + (area / 100).toFixed(2)
+                            + ' ares';
 
-                    var poly = geodata.extractGeometry('tmp-polygon');
-                    var area = poly.getSurfaceArea();
+                    if (area > 10000)
+                        s += '\n        ' + (area / 10000).toFixed(2)
+                            + ' hectares';
 
-                    if (self.metric) {
-                        s += '\n  area: ' + area.toFixed(2) + ' m\u00B2';
+                    if (area > 1000000)
+                        s += '\n        ' + (area / 1000000).toFixed(2)
+                            + ' km\u00B2';
+                } else {
+                    s += '\n  area: ' + (area / 0.83612736).toFixed(2)
+                        + ' yd\u00B2';
 
-                        if (area > 100) {
-                            s += '\n        ' + (area / 100).toFixed(2)
-                                + ' ares';
-                        }
+                    if ((area / 4046.8564224) >= 1)
+                        s += '\n        '
+                            + (area / 4046.8564224).toFixed(2)
+                            + ' acres';
 
-                        if (area > 10000) {
-                            s += '\n        ' + (area / 10000).toFixed(2)
-                                + ' hectares';
-                        }
+                    if ((area / 2589988.110346) >= 1)
+                        s += '\n        '
+                            + (area / 2589988.110346).toFixed(2)
+                            + ' mi\u00B2';
+                }
 
-                        if (area > 1000000) {
-                            s += '\n        ' + (area / 1000000).toFixed(2)
-                                + ' km\u00B2';
-                        }
-                    } else {
-                        s += '\n  area: ' + (area / 0.83612736).toFixed(2)
-                            + ' yd\u00B2';
+                self.counter++;
 
-                        if ((area / 4046.8564224) >= 1) {
-                            s += '\n        '
-                                + (area / 4046.8564224).toFixed(2)
-                                + ' acres';
-                        }
+                var el = self.list.getElement();
+                el.value += s + '\n';
+                el.scrollTop = el.scrollHeight;
 
-                        if ((area / 2589988.110346) >= 1) {
-                            s += '\n        '
-                                + (area / 2589988.110346).toFixed(2)
-                                + ' mi\u00B2';
-                        }
-                    }
-
-                    self.counter++;
-
-                    var el = self.list.getElement();
-                    el.value += s + '\n';
-                    el.scrollTop = el.scrollHeight;
-
-                    map.redraw();
-                });
+                map.redraw();
             };
 
-            updateArea();
+            this.areaUpdateDestructor = this.browser.on('tick', updateArea);
         }
     }
 
@@ -555,9 +533,9 @@ UIControlMeasure.prototype.stopAreaSampling = function(map) {
         this.areaUpdateDestructor = null;
     }
 
-    if (this.areaSampleSet) {
-        map.outerMap.disposeTerrainSamples(this.areaSampleSet);
-        this.areaSampleSet = null;
+    if (this.areaSamples) {
+        this.browser.releaseTerrainSamples(this.areaSamples);
+        this.areaSamples = null;
     }
 };
 

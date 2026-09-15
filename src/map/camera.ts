@@ -33,9 +33,11 @@ import type LegacyMap from './legacy-map';
  * exaggeration. The visibility and scale queries read it.
  *
  * The terrain height under the center is sampled by `update`, once per
- * map tick. A camera obtained from `clone` keeps the heights and the
- * projection parameters it was cloned with and is never updated; freeze
- * mode holds one as the selection camera.
+ * map tick, which also keeps a terrain sample set registered with the
+ * map for the segment from the center to the eye's footprint. A camera
+ * obtained from `clone` keeps the heights and the projection parameters
+ * it was cloned with and is never updated; freeze mode holds one as the
+ * selection camera.
  */
 class MapCamera {
 
@@ -385,9 +387,20 @@ class MapCamera {
     }
 
     /**
-     * Samples the terrain height under the center and accepts it. Called
-     * once per map tick before the frame is drawn; a changed height
-     * marks the map dirty.
+     * The terrain sample set the camera keeps registered with the map:
+     * `SampleCount + 1` positions on the segment from the center, at
+     * index 0, to the eye's footprint. Null before the first tick.
+     */
+    get terrainSamples(): Map.TerrainSamples | null {
+
+        return this.samples_;
+    }
+
+    /**
+     * Samples the terrain height under the center and accepts it, and
+     * re-registers the segment samples when the geometry moved them.
+     * Called once per map tick before the frame is drawn; a changed
+     * height marks the map dirty.
      */
     update(): void {
 
@@ -397,11 +410,14 @@ class MapCamera {
         stats.heightTerrain = sample[0];
         stats.heightDelta = this.definition_.altitude;
 
-        if (sample[0] === this.terrainAltitude_) return;
+        if (sample[0] !== this.terrainAltitude_) {
 
-        this.terrainAltitude_ = sample[0];
-        this.invalidate();
-        this.legacyMap().markDirty();
+            this.terrainAltitude_ = sample[0];
+            this.invalidate();
+            this.legacyMap().markDirty();
+        }
+
+        this.updateSamples();
     }
 
     // -----------------------------------------------------------------
@@ -752,9 +768,7 @@ class MapCamera {
     private sampleClearance(count: number): ClearanceSample[] | null {
 
         const definition = this.definition_;
-        const geometry = this.geometry;
-        const legacyMap = this.legacyMap();
-        const range = legacyMap.referenceFrame!.getGlobalHeightRange();
+        const range = this.legacyMap().referenceFrame!.getGlobalHeightRange();
 
         const pitch = math.radians(definition.pitch);
         const viewDistance = this.viewDistance;
@@ -762,19 +776,13 @@ class MapCamera {
             + (definition.altitudeRef === 'terrain'
                 ? this.terrainAltitude_ : 0);
 
+        const positions = this.segmentPositions(count);
         const samples: ClearanceSample[] = [];
 
         for (let index = 0; index <= count; index++) {
 
             const fraction = index / count;
-
-            // the footprint lies on the chord from the center to the eye
-            const point = axpby(1 - fraction, geometry.center,
-                fraction, geometry.eye);
-            const navigation = legacyMap.convert.convertCoords(
-                point, 'physical', 'navigation') as math.vec3;
-
-            const sample = this.sampleTerrain([navigation[0], navigation[1]]);
+            const sample = this.sampleTerrain(positions[index]);
             const terrain = sample[0];
 
             if (!sample[2]) return null;
@@ -797,6 +805,82 @@ class MapCamera {
         }
 
         return samples;
+    }
+
+    /**
+     * Navigation-SRS positions of `count + 1` points on the chord from
+     * the center to the eye, index 0 at the center and index `i` at
+     * the fraction `i / count` of the way; the eye's footprint is the
+     * last.
+     */
+    private segmentPositions(count: number): [number, number][] {
+
+        const geometry = this.geometry;
+        const convert = this.legacyMap().convert;
+        const positions: [number, number][] = [];
+
+        for (let index = 0; index <= count; index++) {
+
+            const fraction = index / count;
+            const point = axpby(1 - fraction, geometry.center,
+                fraction, geometry.eye);
+            const navigation = convert.convertCoords(
+                point, 'physical', 'navigation') as math.vec3;
+
+            positions.push([navigation[0], navigation[1]]);
+        }
+
+        return positions;
+    }
+
+    /**
+     * Keeps the registered segment samples at the current geometry:
+     * a moved segment replaces the set, a changed view extent alone
+     * changes the requested gsd of the existing one.
+     */
+    private updateSamples(): void {
+
+        const geometry = this.geometry;
+        if (this.samples_ && this.samplesGeometry_ === geometry) return;
+
+        this.samplesGeometry_ = geometry;
+
+        const positions = this.segmentPositions(SampleCount);
+        const desiredGsd = this.sampleGsd();
+        const current = this.samples_;
+
+        if (current && samePositions(current.positions, positions)) {
+
+            current.desiredGsd = desiredGsd;
+            return;
+        }
+
+        if (current) this.map_.releaseTerrainSamples(current);
+        this.samples_ = this.map_.registerTerrainSamples(
+            positions, desiredGsd);
+    }
+
+    /**
+     * The ground sample distance the segment samples ask for: the
+     * nominal gsd, at the center's spatial division node, of the LOD
+     * `sampleTerrain` reads the terrain at.
+     */
+    private sampleGsd(): number {
+
+        const legacyMap = this.legacyMap();
+        const refFrame = legacyMap.referenceFrame!;
+        const center = this.definition_.center;
+
+        const owner = refFrame.resolveSpatialDivisionNodes(
+            [center[0], center[1], 0])[0];
+        if (!owner) return 0;
+
+        // the LOD is computed at the node found above, so it exists
+        const lod = legacyMap.measure.getOptimalHeightLod(center,
+            this.definition_.viewExtent,
+            legacyMap.config.mapNavSamplesPerViewExtent)!;
+
+        return refFrame.getNodeGsd(owner.node, lod, 256);
     }
 
     /** The geodesic of the navigation ellipsoid, created on first use. */
@@ -837,6 +921,11 @@ class MapCamera {
     };
 
     private terrainAltitude_ = 0;
+
+    /** The registered segment samples, and the geometry they were
+     * placed from. */
+    private samples_: Map.TerrainSamples | null = null;
+    private samplesGeometry_: MapCamera.Geometry | null = null;
 
     private geometry_: MapCamera.Geometry | null = null;
     private geometryExaggeration_ = -1;
@@ -881,6 +970,22 @@ function axpby(
 ): math.vec3 {
 
     return [a * x[0] + b * y[0], a * x[1] + b * y[1], a * x[2] + b * y[2]];
+}
+
+
+/** Whether two position lists are equal element for element. */
+function samePositions(
+    first: readonly (readonly [number, number])[],
+    second: readonly (readonly [number, number])[],
+): boolean {
+
+    if (first.length !== second.length) return false;
+
+    for (let index = 0; index < first.length; index++)
+        if (first[index][0] !== second[index][0]
+                || first[index][1] !== second[index][1]) return false;
+
+    return true;
 }
 
 
