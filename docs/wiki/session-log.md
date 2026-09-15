@@ -3,6 +3,12 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-15 — Style check flags braced single-statement assignments
+
+The pre-commit style warning for a braced single-statement `if` body
+matched only a return, a throw or a call, so an assignment body passed.
+It matches assignments as well now.
+
 ## 2026-09-14 — Label budget reads the configured CSS DPI
 
 The features-per-screen budget of the label reduce modes, and the

@@ -114,7 +114,9 @@ function checkSingleStatementIfs(changedPath, lines) {
         if (!affected) continue;
 
         const body = bodyLines[0].text.trim();
-        if (!/^(?:return\b|throw\b|[\w.]+\()/.test(body)) continue;
+        // a return, a throw, a call, or an assignment
+        if (!/^(?:return\b|throw\b|[\w.]+\(|[\w.[\]]+\s*[-+*/]?=[^=])/
+                .test(body)) continue;
 
         warn(changedPath, lines[index].lineNumber,
             'single-statement if block; omit braces');
