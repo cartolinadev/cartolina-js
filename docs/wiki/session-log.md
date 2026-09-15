@@ -3,6 +3,36 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-15 — Probes: the elevation pass reaches registered positions
+
+Heights for registered positions the view does not see, without
+navigation tiles. The registered positions are the probes. The store
+computes, for every tile with a probe within its extents, whether such
+a probe needs a coarser LOD than the tile's, a finer one, or exactly
+the tile's. The elevation pass descends with a `ProbeDescent` on top
+of the view's descent. A tile a probe within its extents needs, or
+needs something finer than, is never culled, at any depth. The tile is
+wanted finer when a probe needs it finer or the view sees it and wants
+it finer. A tile at the LOD a probe needs fetches its resources, as a
+natural leaf or as a fallback. A tile finer than a probe needs is left
+to the view; when the view culls it, the pass still wants its area
+covered, a fourth answer of the descent, so the quadrant stays a gap
+and the tile the probe needs draws over it. That is how a probe in the
+off-screen part of an on-screen tile gets its height. A set with gsd
+zero descends to the end of the tree.
+
+The descent decides which fallback draws fetch. The view's passes keep
+the configured cadence. The elevation pass fetches only tiles at the
+LOD a probe needs; its coarser units come from the reduction of finer
+ones. Otherwise it fetches like the colour pass. The no-load metanode
+path is gone: the colour pass fetches the same tiles a frame later
+anyway.
+`mapElevationStoreFallbackDraws` keeps the elevation pass drawing
+resident coarser tiles into gaps so geodata gets interim heights. The
+watertight-fit stop reads the descent's answer, so a probe descends
+through a watertight coarse tile; the elevation sink's readiness rests
+on the mesh alone.
+
 ## 2026-09-15 — Descent taken out of the terrain traversal
 
 The three per-tile decisions the traversal made itself, whether a tile

@@ -1075,6 +1075,14 @@ else — belongs at the declaration. A value that reads a constructor
 argument or another field belongs in the constructor, with the
 declaration left bare.
 
+**A shared constant object is `Readonly<T>`.** Declare it as
+`const Name: Readonly<T> = { ... }` and let the type carry the
+immutability for TypeScript readers. `Object.freeze` is a runtime
+guard, used only where a legacy JavaScript caller the type system
+cannot see must be stopped from mutating the object; then the
+annotation is still `Readonly<T>`, never the mutable type, so the two
+agree.
+
 At module scope, place exported declarations before non-exported helper
 functions, types, constants, and other implementation state. The more
 specific class-module layout below still governs default-export class

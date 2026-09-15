@@ -10,10 +10,10 @@ import type { vec3 } from '../utils/math';
 
 
 /**
- * The descent of the passes that draw what the selection camera sees:
- * a tile is culled when its box lies outside the frustum, finer tiles
- * are wanted while the tile's texel size exceeds the fit, and loading
- * is one switch for the whole pass.
+ * The descent of the passes that draw what the selection camera sees.
+ * A tile is culled when its box lies outside the frustum, and then
+ * nothing of it is wanted. A tile is wanted finer while its texel size
+ * is above the fit. Fallbacks fetch on the configured cadence.
  *
  * `wantsFiner` reads the tile's texel size, which the traversal updates
  * for every tile that passes the cull.
@@ -23,18 +23,28 @@ export class ViewDescent implements TerrainDescent {
     /**
      * @param selection the camera tiles are culled and sized against
      * @param texelSizeFit the texel size at which a tile fits the view
-     * @param loads whether the pass may request tile resources
+     * @param fallbackCadence every how many LODs a fallback fetches
      */
-    constructor(selection: MapCamera, texelSizeFit: number, loads: boolean) {
+    constructor(
+        selection: MapCamera,
+        texelSizeFit: number,
+        fallbackCadence: number,
+    ) {
 
         this.eye = selection.geometry.eye;
         this.texelSizeFit = texelSizeFit;
-        this.loads = loads;
+        this.cadence = fallbackCadence;
     }
 
     culled(tile: MapSurfaceTile, node: MapMetanode): boolean {
 
         return !tile.bboxVisible(tile.id, this.eye, node);
+    }
+
+    /** A culled tile is off screen. */
+    wantsCovered(_tile: MapSurfaceTile, _node: MapMetanode): boolean {
+
+        return false;
     }
 
     /**
@@ -52,14 +62,14 @@ export class ViewDescent implements TerrainDescent {
         return tile.fallbackTexelSize > this.texelSizeFit * brake;
     }
 
-    mayLoad(_tile: MapSurfaceTile): boolean {
+    fallbackFetches(tile: MapSurfaceTile): boolean {
 
-        return this.loads;
+        return tile.id[0] % this.cadence === 0;
     }
 
     private readonly eye: vec3;
     private readonly texelSizeFit: number;
-    private readonly loads: boolean;
+    private readonly cadence: number;
 }
 
 export default ViewDescent;

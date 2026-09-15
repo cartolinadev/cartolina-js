@@ -576,6 +576,13 @@ const catalogue = {
      *  makes every animation frame eligible. */
     mapElevationStoreUpdateIntervalMs: num(0, MAX, 1000, 'runtime'),
 
+    /** Whether an elevation pass draws a resident coarser tile into the
+     *  gaps its finer tiles leave while they load, so geodata gets an
+     *  interim height there, at one rasterization per such tile and
+     *  pass. Off, the pass draws only its natural leaves and the tiles
+     *  it loads itself. */
+    mapElevationStoreFallbackDraws: bool(true, 'runtime'),
+
     /** Minimum time between scans of one retained terrain sample set,
      *  in milliseconds. The store cannot commit new content faster
      *  than `mapElevationStoreUpdateIntervalMs`, so scanning more

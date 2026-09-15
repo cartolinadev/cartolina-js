@@ -231,37 +231,17 @@ deleted; remaining draw modules still serve geodata paths. See
 
 ## Terrain Elevation
 
-`Map` owns an `ElevationStore` (`src/map/elevation-store.ts`) once the
-reference frame is ready. It is a bounded GPU height field built from the
-terrain that is ready for normal rendering. Consumers register a
-position list through `Viewer.registerTerrainSamples`; the map updates
-every registered set from the store each tick, covered samples are
-updated in place and misses retain their last answer. The camera keeps
-one such set registered for the segment from its center to the eye's
-footprint.
+The elevation store (`src/map/elevation-store.ts`) is a GPU height
+field over the terrain the map has drawn, owned by `Map`. It answers
+one question: the terrain height at a position. The camera, geodata
+heightcoding, the waypoint demo and the measure control ask it, through
+positions they register with the map and read back as the answers
+arrive.
 
-Population rides the terrain traversal with a third sink, so the store
-follows the same tile selection, source order, fallback, and coverage
-rules as drawing, and it requests no resource of its own. Each resident
-tile holds one 256 by 256 unit of 16-bit heights quantized over the
-reference frame's height range, rasterized through the tile's external
-UV, so a unit covers the whole tile.
-Coarser units come from reducing four child units, and every visited
-reference-frame node keeps a pinned root unit; the rest are evicted
-least-recently-used against `mapElevationStoreGPUCache`.
-
-A lookup is a GPU pass of its own: the resident units covering a
-position are ordered by nominal ground sample distance, drawn as points
-into a two-row result target, and read back asynchronously through a
-fence, so no update blocks a frame.
-
-With `mapHeightcoding: 'store'`, each rendered geodata view owns one
-retained sample set and atomically rebuilds its geometry from store
-heights. `mapHeightcodingShadow` reports differences from delivered
-legacy heights using those same live samples; it does not create another
-heightcoding path.
-
-The design and its remaining steps are in
+The store is filled by an elevation pass that runs the terrain
+traversal once a second with its own output, so it holds what the
+colour pass draws, and it descends further to reach registered
+positions the view does not see. Design, memory model and lookups:
 [rfc13-elevation-store.md](rfc13-elevation-store.md).
 
 ## Public API Direction

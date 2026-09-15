@@ -54,7 +54,6 @@ export function drawTerrainTraversal(
     const renderer = legacyMap.renderer;
     const entryTarget = renderer.gpu.currentRenderTarget;
     const descent = pass.descent;
-    const fallbackCadence = map.config.mapFallbackCadence;
 
     // Root rule (RFC 9): every configured terrain surface is a candidate
     // at the root. A root whose metanode is not ready is pending, not
@@ -72,9 +71,7 @@ export function drawTerrainTraversal(
 
         // A pending root leaves the frame undecided rather than letting the
         // traversal run on a partial root set.
-        if (!tile.isMetanodeReady(tree, 0, !descent.mayLoad(tile))
-                || !tile.metanode)
-            return;
+        if (!tile.isMetanodeReady(tree, 0) || !tile.metanode) return;
 
         // Classified root: a culled one is left out of the active set,
         // the others join it.
@@ -96,8 +93,6 @@ export function drawTerrainTraversal(
         active: rootActive,
         depth: 0,
         maskPool,
-        texelSizeFit: draw.texelSizeFit,
-        fallbackCadence,
     });
 
     // Materializing a coverage mask leaves its own target bound.
@@ -120,22 +115,48 @@ export type TerrainTraversalPass = {
 
 
 /**
- * The interest of a pass in the tiles `drawTerrainTraversal` visits.
- * The traversal asks it with a tile's ready metanode whether the tile
- * is out of the pass's interest, and whether the pass wants tiles finer
- * than it; and asks for any tile, before its metanode exists, whether
- * the pass may request its resources.
+ * What a pass wants from the tiles `drawTerrainTraversal` visits. The
+ * traversal asks three questions and acts on the answers as follows.
+ *
+ * `culled`: the pass does not care about this tile. The tile is
+ * dropped, the traversal does not go below it, and it is not drawn. If
+ * every loaded child in a quadrant is culled, the quadrant counts as
+ * off screen and no ancestor needs to cover it, unless the pass wants
+ * one of them covered.
+ *
+ * `wantsCovered`: the pass wants the area of this culled tile covered
+ * all the same. The quadrant then stays a gap, which the parent draws
+ * over.
+ *
+ * `wantsFiner`: the pass wants more detail than this tile has. The
+ * traversal goes below a node when any active surface has children and
+ * the pass wants them finer. It does not, whatever the other surfaces
+ * say, when one active surface is watertight and already fine enough.
+ * A tile the pass wants no finer is a natural leaf and is drawn with
+ * full readiness; any other tile is drawn as a fallback.
+ *
+ * `fallbackFetches`: a fallback draw of this tile fetches its
+ * resources. A natural leaf always fetches, and so does every surface
+ * at a node where a watertight fit stopped descent; any other fallback
+ * draw uses what is already resident.
+ *
+ * Metanodes are not the descent's business: the traversal requests the
+ * metanode of every tile it reaches.
  */
 export type TerrainDescent = {
 
-    /** Whether this pass has no interest in the tile. */
+    /** Whether the pass does not care about this tile. */
     culled(tile: MapSurfaceTile, node: MapMetanode): boolean;
 
-    /** Whether this pass wants tiles finer than this one. */
+    /** Whether the pass wants the area of a culled tile covered by an
+     * ancestor's draw. Asked for culled tiles only. */
+    wantsCovered(tile: MapSurfaceTile, node: MapMetanode): boolean;
+
+    /** Whether the pass wants more detail than this tile has. */
     wantsFiner(tile: MapSurfaceTile, node: MapMetanode): boolean;
 
-    /** Whether this pass may request resources for the tile. */
-    mayLoad(tile: MapSurfaceTile): boolean;
+    /** Whether a fallback draw of this tile fetches its resources. */
+    fallbackFetches(tile: MapSurfaceTile): boolean;
 };
 
 
@@ -242,8 +263,6 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
         active,
         depth,
         maskPool,
-        texelSizeFit,
-        fallbackCadence,
     } = context;
 
     // this should not happen, but just in case
@@ -265,17 +284,20 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
     // always stops descent, even if the surface is not front-most
     // we trust the claims surfaces make about their level of detail and
     // coverage, this also prevents force decent to surface that have geometry
-    // available only on finer LODs
+    // available only on finer LODs. A surface fits when the pass does
+    // not want it finer. A node without geometry has no texel size and
+    // never fits.
     let hasWatertightFit = false;
 
     for (const entry of active) {
 
-        if (entry.tile.metanode!.hasChildren()
-                && descent.wantsFiner(entry.tile, entry.tile.metanode!))
-            shouldDescend = true;
+        const node = entry.tile.metanode!;
+        const wantsFiner = descent.wantsFiner(entry.tile, node);
 
-        if (entry.tile.metanode!.watertight
-                && entry.tile.texelSize <= texelSizeFit)
+        if (node.hasChildren() && wantsFiner) shouldDescend = true;
+
+        if (node.watertight && !wantsFiner
+                && entry.tile.texelSize !== Infinity)
             hasWatertightFit = true;
     }
 
@@ -386,13 +408,12 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
     // There are three backtrack render cases:
     //
     // 1. Natural leaf: render unconditionally with full desired readiness.
-    // 2. Cadence fallback: render a non-leaf fallback LOD and allow missing
-    //    fallback resources to be requested.
-    // 3. Off-cadence probe: try a non-leaf fallback draw with loading
-    //    disabled. This keeps an already available intermediate LOD visible
-    //    while the deeper natural leaf loads, without making every traversed
-    //    LOD a proactive fallback request.
-    const fallbackLod = active[0].tile.id[0] % fallbackCadence === 0;
+    // 2. Fetching fallback: render a non-leaf fallback LOD the pass fetches
+    //    for and allow missing fallback resources to be requested.
+    // 3. Probe: try a non-leaf fallback draw with loading disabled. This
+    //    keeps an already available intermediate LOD visible while the
+    //    deeper natural leaf loads, without making every traversed LOD a
+    //    proactive fallback request.
 
     // we bailout from rendering on the first surface that does not render
     // to prevent transient loading artifacts
@@ -408,13 +429,11 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
 
         const readiness = naturalLeaf ? ReadinessFull : ReadinessFallback;
 
-        // Load only natural leaves, cadence fallbacks, and fallback draws
-        // at a watertight-fit stop. Other off-cadence fallback draws only
-        // probe resources already resident while descent continues. A
-        // tile the pass may not load for keeps its draw at the probing
-        // level.
-        const preventLoad = !descent.mayLoad(entry.tile)
-            || (!naturalLeaf && !fallbackLod && !hasWatertightFit);
+        // Load only natural leaves, fetching fallbacks, and fallback draws
+        // at a watertight-fit stop. Other fallback draws only probe
+        // resources already resident while descent continues.
+        const preventLoad = !naturalLeaf && !hasWatertightFit
+            && !descent.fallbackFetches(entry.tile);
 
         const renderedCoverage =
             renderTile(
@@ -455,9 +474,9 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
  * one of four outcomes for this quadrant:
  *   - absent: the parent metanode proves the surface has no child here;
  *   - pending: the parent has the child but its metanode is not ready;
- *   - culled: the child metanode is ready and the child is off-screen;
- *   - ready: the child metanode is ready and visible, so it joins the
- *     child active set.
+ *   - culled: the child metanode is ready and the pass culls the child;
+ *   - ready: the child metanode is ready and the pass keeps the child,
+ *     so it joins the child active set.
  *
  * `pending` is set on the quadrant when any candidate is pending. The
  * caller does not recurse a pending quadrant: a not-ready candidate blocks
@@ -465,10 +484,11 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
  * load is requested through `getReadyChild`.
  *
  * `culled` is the final quadrant classification. It is true only when there
- * are no ready children, no child metadata is pending, and at least one
- * loaded child was rejected as off-screen. Every surface's child is therefore
- * either absent or culled. When every child is absent, `culled` remains false
- * and the caller leaves a gap for parent fallback.
+ * are no ready children, no child metadata is pending, at least one loaded
+ * child was rejected as culled, and no culled child wants its area covered.
+ * Every surface's child is therefore either absent or culled. When every
+ * child is absent, or a culled child wants its area covered, `culled`
+ * remains false and the caller leaves a gap for parent fallback.
  */
 function collectChildActive(
     context: NodeContext,
@@ -480,6 +500,7 @@ function collectChildActive(
     const childActive: ActiveSurface[] = [];
 
     let sawCulledChild = false;
+    let wantsCovered = false;
 
     // Set when a candidate has a child here whose metanode has not loaded
     // yet. One pending candidate blocks recursion into the quadrant.
@@ -493,8 +514,7 @@ function collectChildActive(
             continue;            // absent: surface has no child here
         }
 
-        const childTile = getReadyChild(
-            entry.tree, entry.tile, quadrant, descent);
+        const childTile = getReadyChild(entry.tree, entry.tile, quadrant);
 
         if (!childTile || !childTile.metanode) {
 
@@ -505,6 +525,8 @@ function collectChildActive(
         if (descent.culled(childTile, childTile.metanode)) {
 
             sawCulledChild = true;
+            if (descent.wantsCovered(childTile, childTile.metanode))
+                wantsCovered = true;
             continue;            // finer child loaded and culled
         }
 
@@ -514,7 +536,8 @@ function collectChildActive(
 
     const culled = !pending
         && childActive.length === 0
-        && sawCulledChild;
+        && sawCulledChild
+        && !wantsCovered;
 
     return { active: childActive, culled, pending };
 }
@@ -640,24 +663,19 @@ function renderTile(
 
 /**
  * Returns the child tile at `quadrant` if it is allocated and its
- * metanode for this position is ready; otherwise null.
- *
- * A child the pass may not load for is seen only through a metanode
- * another pass already brought in, and its surface classification is
- * left alone.
+ * metanode for this position is ready; otherwise null. A missing
+ * metanode is requested.
  */
 function getReadyChild(
     tree: MapSurfaceTree,
     tile: MapSurfaceTile,
     quadrant: number,
-    descent: TerrainDescent,
 ): MapSurfaceTile | null {
 
     const child = tile.children[quadrant];
     if (!child) return null;
 
-    if (!child.isMetanodeReady(tree, child.id[0], !descent.mayLoad(child)))
-        return null;
+    if (!child.isMetanodeReady(tree, child.id[0])) return null;
     if (!child.metanode) return null;
 
     return child;
@@ -718,8 +736,6 @@ type NodeContext = {
     active: ActiveSurface[];
     depth: number;
     maskPool: DrawTraversalMaskPool;
-    texelSizeFit: number;
-    fallbackCadence: number;
 };
 
 /* results of rendering a single surface at a a given node - a single tile.

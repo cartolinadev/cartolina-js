@@ -35,6 +35,7 @@ import type {
 import ColorTerrainSink from './color-terrain-sink';
 import DepthTerrainSink from './depth-terrain-sink';
 import ViewDescent from './view-descent';
+import ProbeDescent from './probe-descent';
 import ElevationStore from './elevation-store';
 import type MapGeodataBuilder from './geodata-builder';
 import type RasterSource from './raster-source';
@@ -1308,7 +1309,7 @@ class Map {
 
         this.drawTerrain({
             sink: new DepthTerrainSink(this),
-            descent: this.viewDescent(true),
+            descent: this.viewDescent(),
         });
     }
 
@@ -1502,6 +1503,10 @@ class Map {
      * Settles elevation lookups and runs an elevation pass when one is
      * due. Runs outside the dirty gate, so neither waits for a colour
      * frame.
+     *
+     * The pass descends to what the selection camera sees, as the
+     * colour pass does, and under the registered positions down to the
+     * LOD each needs.
      */
     private updateElevation(): void {
 
@@ -1522,6 +1527,8 @@ class Map {
 
         const legacyMap = this.map!;
 
+        const probeInterest = store.probeInterest(this.terrainSamples_);
+
         this.withSelectionCamera(() => {
 
             this.initFrame();
@@ -1530,7 +1537,8 @@ class Map {
 
             this.drawTerrain({
                 sink: store.sink,
-                descent: this.viewDescent(false),
+                descent: new ProbeDescent(
+                    this.viewDescent(), probeInterest),
             });
         });
     }
@@ -2027,7 +2035,7 @@ class Map {
 
         this.drawTerrain({
             sink: new ColorTerrainSink(this),
-            descent: this.viewDescent(true),
+            descent: this.viewDescent(),
             accounting,
         });
 
@@ -2037,15 +2045,13 @@ class Map {
         stats.processedMetatiles = accounting.processedMetatiles;
     }
 
-    /**
-     * The descent of a pass that follows the selection camera.
-     *
-     * @param loads whether the pass may request tile resources
-     */
-    private viewDescent(loads: boolean): ViewDescent {
+    /** The descent of a pass that follows the selection camera. */
+    private viewDescent(): ViewDescent {
 
         return new ViewDescent(
-            this.selectionCamera, this.map!.draw.texelSizeFit, loads);
+            this.selectionCamera,
+            this.map!.draw.texelSizeFit,
+            this.config.mapFallbackCadence);
     }
 
     /**

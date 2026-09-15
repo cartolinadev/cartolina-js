@@ -44,7 +44,7 @@ class ElevationStore {
 
         this.map_ = map;
         this.units_ = new ElevationUnits(map.renderer, this.heightRange());
-        this.sink = new ElevationTerrainSink(this);
+        this.sink = new ElevationTerrainSink(this, map.config);
         this.budgetBytes_ = this.resolveBudget();
     }
 
@@ -198,6 +198,75 @@ class ElevationStore {
     get terrainEpoch(): number {
 
         return this.terrainEpoch_;
+    }
+
+    /**
+     * Builds the lookup of `ProbeInterest` by tile id. The probes are
+     * the positions of the given sample sets.
+     *
+     * A probe needs one LOD: the LOD its set's gsd resolves to under the
+     * rule the lookups use. A set with gsd zero needs the deepest LOD a
+     * unit can hold. Every tile with a probe within its extents gets an
+     * entry, at every LOD a unit can hold, with the flags of
+     * `ProbeInterest` set for the probes it holds; several are set when
+     * those probes need different LODs.
+     *
+     * @param sets the sample sets whose positions are the probes
+     */
+    probeInterest(
+        sets: readonly ElevationStore.GeographicSampleSet[],
+    ): ElevationStore.ProbeInterestAt {
+
+        const refFrame = this.map_.map?.referenceFrame;
+        const interest =
+            new globalThis.Map<number, ElevationStore.ProbeInterest>();
+
+        if (refFrame) {
+
+            for (const set of sets) {
+
+                const desired = Math.fround(set.desiredGsd);
+
+                for (const position of set.positions) {
+
+                    const resolved = this.resolveGeographicPosition(position);
+                    if (!resolved) continue;
+
+                    const node = resolved.node;
+                    const rootLod = node.id[0];
+                    const rootGsd = Math.fround(
+                        refFrame.getNodeGsd(node, rootLod, 256));
+                    const requested = desired === 0
+                        ? MaxUnitLod
+                        : Math.min(MaxUnitLod, Math.max(rootLod, rootLod
+                            + Math.floor(Math.log2(rootGsd / desired))));
+
+                    const tile = refFrame.getNodeTileAt(
+                        node, resolved.coords, MaxUnitLod, [0, 0]);
+
+                    // the containing tile at every LOD, deepest first
+                    let x = tile[1];
+                    let y = tile[2];
+
+                    for (let lod = MaxUnitLod; lod >= 0; lod--) {
+
+                        const key = unitKey([lod, x, y]);
+                        const known = interest.get(key)
+                            ?? { coarser: false, finer: false, enough: false };
+
+                        if (lod > requested) known.coarser = true;
+                        if (lod < requested) known.finer = true;
+                        if (lod === requested) known.enough = true;
+
+                        interest.set(key, known);
+                        x >>= 1;
+                        y >>= 1;
+                    }
+                }
+            }
+        }
+
+        return (tileId) => interest.get(unitKey(tileId)) ?? NoProbe;
     }
 
     /** Admits this tick's elevation pass when its interval has elapsed. */
@@ -1375,6 +1444,39 @@ namespace ElevationStore {
 
     /** Either coordinate-space variant accepted by the store. */
     export type SampleSet = GeographicSampleSet | SpatialDivisionSampleSet;
+
+    /**
+     * What the probes within a tile's extents need of it. All three
+     * false: no probe lies within the tile's extents.
+     */
+    export type ProbeInterest = {
+
+        /** A probe within the tile's extents needs a coarser LOD than
+         * the tile's. */
+        coarser: boolean;
+
+        /** A probe within the tile's extents needs a finer LOD than
+         * the tile's. */
+        finer: boolean;
+
+        /** A probe within the tile's extents needs exactly the tile's
+         * LOD. */
+        enough: boolean;
+    };
+
+    /** Looks up the `ProbeInterest` of a tile by id. Built by
+     * `probeInterest`. */
+    export type ProbeInterestAt =
+        (tileId: readonly number[]) => Readonly<ProbeInterest>;
 }
+
+
+/** The `ProbeInterest` of every tile without a probe within its
+ * extents. */
+const NoProbe: Readonly<ElevationStore.ProbeInterest> = {
+    coarser: false,
+    finer: false,
+    enough: false,
+};
 
 export default ElevationStore;
