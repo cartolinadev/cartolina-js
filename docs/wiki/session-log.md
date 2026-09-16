@@ -3,6 +3,15 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — Texel size fit read from the option
+
+`MapDraw` copied `mapTexelSizeFit` into a field at every pass and the
+tile selection read the copy; the readers read the option now and the
+copy is gone. The loading indicator's stats export named a field the
+map never had, so its "resolution is good enough" test compared
+against undefined and never fired; it carries the option now and the
+test is live.
+
 ## 2026-09-16 — Camera geometry is a method
 
 `MapCamera.geometry` reads the vertical exaggeration and the selection

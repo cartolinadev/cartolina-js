@@ -28,7 +28,7 @@ the map renders tiles at: the canvas's apparent (CSS) resolution raised
 by `dpr ^ (mapPixelRatioUse / 2)`, which is `Map.pixelRatioScale`.
 Larger values mean the tile is too coarse for the current view. The
 traversal descends when `tile.texelSize` is greater than
-`draw.texelSizeFit`.
+`mapTexelSizeFit`.
 
 The name is historical. In old VTS datasets it was tied to imagery
 texels. For `surface-dem` in cartolina-tileserver it means one nominal
@@ -294,7 +294,7 @@ canvas that asks for finer tiles also holds more of them.
 A tile passes the LOD test when:
 
 ```js
-tile.texelSize <= draw.texelSizeFit
+tile.texelSize <= mapTexelSizeFit
 ```
 
 Higher `texelSizeFit` values allow coarser terrain. The current code

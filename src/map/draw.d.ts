@@ -19,7 +19,6 @@ export default class MapDraw {
     drawTileState: GpuDevice.State;
 
     drawCounter: number;
-    texelSizeFit: number;
     drawTiles: MapDrawTiles;
     maxGpuUsed: number;
 

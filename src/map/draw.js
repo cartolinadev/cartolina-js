@@ -37,8 +37,6 @@ var MapDraw = function(map) {
  */
 MapDraw.prototype.initFrame = function() {
 
-    this.texelSizeFit = this.config.mapTexelSizeFit;
-
     // Tile resolution is driven by the apparent (CSS) size of the map,
     // raised by the share of the device pixel ratio the map uses.
     // Using apparent size also keeps the color pass and the auxiliary

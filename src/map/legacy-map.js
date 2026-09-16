@@ -703,7 +703,7 @@ Map.prototype.getStats = function(switches) {
         'lastDownload' : this.loader.lastDownloadTime,
         'surfaces' : this.outerMap.surfaceList().length,
         'freeLayers' : this.freeLayerSequence.length,
-        'texelSizeFit' : this.texelSizeFit,
+        'texelSizeFit' : this.config.mapTexelSizeFit,
         'processingTasks' : this.processingTasks.length,
         'busyWorkers' : busyWorkers,
         'dirty' : this.dirty,

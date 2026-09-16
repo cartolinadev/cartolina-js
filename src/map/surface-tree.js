@@ -168,7 +168,7 @@ MapSurfaceTree.prototype.drawSurfaceFit = function(shift) {
     processBuffer[0] = [tile, 0];
     processBufferIndex = 1;
 
-    var texelSizeFit = draw.texelSizeFit;
+    var texelSizeFit = map.config.mapTexelSizeFit;
 
     draw.drawCounter++;
 
