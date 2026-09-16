@@ -23,6 +23,31 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
+<a id="backlog-73"></a>
+## 73. BUG: the camera's clearance rule lets the eye reach the terrain
+
+**Opened:** 2026-09-16
+**Status:** open
+**Related:** `src/map/camera.ts` (`constrain`, `sampleClearance`)
+
+### Symptom
+
+On the `simple-terrain` test style, this position has the eye inside
+the hill:
+
+```
+obj,46.950374,41.788113,fix,2356.10,75.73,-9.23,0.00,3683.14,45.00
+```
+
+Rotation reaches it, with the camera constraint active. Tilting up
+from nadir at the same center, yaw and roll ends there:
+
+```
+obj,46.950374,41.788113,fix,2356.10,75.73,-90.00,0.00,3683.14,45.00
+```
+
+---
+
 <a id="backlog-72"></a>
 ## 72. BUG: the credits strip differs between captures of the same scene
 
