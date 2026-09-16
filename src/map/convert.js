@@ -17,7 +17,7 @@ MapConvert.prototype.convertCoords = function(coords, source, destination) {
 
 // The view extent scale-dependent vertical exaggeration follows: the
 // selection camera's, which is the one terrain is exaggerated for.
-MapConvert.prototype.exaggerationExtent = function() {
+MapConvert.prototype.veExtent = function() {
     return this.map.outerMap.selectionCamera.viewExtent;
 };
 
@@ -37,7 +37,7 @@ MapConvert.prototype.getPublicCoords = function(coords) {
 MapConvert.prototype.getPhysCoords = function(coords, includeSE) {
     if (includeSE) {
         var height = this.renderer.getSuperElevatedHeight(
-            coords[2], this.exaggerationExtent());
+            coords[2], this.veExtent());
 
         coords = [coords[0], coords[1], height];
     }
@@ -48,7 +48,7 @@ MapConvert.prototype.getPhysCoords = function(coords, includeSE) {
 
 MapConvert.prototype.getCameraSpaceCoords = function(coords) {
     coords = [coords[0], coords[1], this.renderer.getSuperElevatedHeight(
-        coords[2], this.exaggerationExtent())];
+        coords[2], this.veExtent())];
 
     var worldPos = this.convertCoords(coords, 'navigation', 'physical');
     var camPos = this.map.outerMap.camera.geometry.eye;
@@ -70,7 +70,7 @@ MapConvert.prototype.getCanvasCoords = function(
 
         if (!containsSE) {
             coords = this.renderer.transformPointBySE(
-                coords, this.exaggerationExtent());
+                coords, this.veExtent());
         }
 
         worldPos = [coords[0] - camPos[0], coords[1] - camPos[1], coords[2] - camPos[2]];
@@ -84,7 +84,7 @@ MapConvert.prototype.getCanvasCoords = function(
 
 
 MapConvert.prototype.transformPhysCoordsBySE = function(coords) {
-    return this.renderer.transformPointBySE(coords, this.exaggerationExtent());
+    return this.renderer.transformPointBySE(coords, this.veExtent());
 };
 
 
@@ -95,7 +95,7 @@ MapConvert.prototype.convertCoordsFromPhysToNav = function(
 
     if (containsSE) {
         coords[2] = this.renderer.getUnsuperElevatedHeight(
-            coords[2], this.exaggerationExtent());
+            coords[2], this.veExtent());
     }
 
     return coords;

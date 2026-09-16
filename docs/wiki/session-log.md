@@ -3,6 +3,12 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — Vertical exaggeration is named in full
+
+The camera's new members and their documentation said "exaggeration"
+for vertical exaggeration; they say the full name now, `VE` where an
+identifier needs the short form.
+
 ## 2026-09-16 — The camera's sets stay registered until a newer one is answered
 
 A continuous pan registered the camera's probes anew every frame and
@@ -23,8 +29,9 @@ the height answered at a probe.
 generation of the vertical exaggeration configuration and the
 selection camera's view extent, so the geometry depends on camera
 state only and is a getter again, rebuilt on the first read after a
-change. A frozen selection, whose view extent the exaggeration
-follows, reaches the view camera's geometry from the next tick.
+change. A frozen selection, whose view extent the vertical
+exaggeration follows, reaches the view camera's geometry from the next
+tick.
 
 ## 2026-09-16 — Coordinate conversions measure heights from the datum
 
@@ -62,8 +69,8 @@ test is live.
 
 `MapCamera.geometry` reads the vertical exaggeration and the selection
 camera, which the camera does not own, so by the getter rule it is a
-method; the exaggeration stamp on its cache is named as the generation
-it is.
+method; the vertical exaggeration stamp on its cache is named as the
+generation it is.
 
 ## 2026-09-16 — Input checks at the library boundary
 

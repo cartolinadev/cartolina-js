@@ -78,10 +78,10 @@ camera's scale query, which scales every depth alike in that case.
 projection parameters, the accepted terrain height and the vertical
 exaggeration. It is cached and rebuilt on the first read after any of
 those change, so within a frame every reader sees the same values. The
-exaggeration is the one input the camera does not own: once per tick,
-before the frame is drawn, `Map.tick` tells the view camera and the
-frozen selection camera the generation of the exaggeration
-configuration and the view extent the exaggeration follows, the
+vertical exaggeration is the one input the camera does not own: once
+per tick, before the frame is drawn, `Map.tick` tells the view camera
+and the frozen selection camera the generation of the vertical
+exaggeration configuration and the view extent it follows, the
 selection camera's.
 
 The center goes to the physical SRS with its altitude exaggerated the

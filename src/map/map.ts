@@ -977,13 +977,14 @@ class Map {
             return;
         }
 
-        // the exaggeration the cameras derive their geometry with: the
-        // configuration's generation and the selection view extent
+        // the vertical exaggeration the cameras derive their geometry
+        // with: the configuration's generation and the selection view
+        // extent
         const generation = this.verticalExaggeration.counter;
         const extent = this.selectionCamera.viewExtent;
 
-        this.camera.setExaggeration(generation, extent);
-        this.selectionCamera_?.setExaggeration(generation, extent);
+        this.camera.setVerticalExaggeration(generation, extent);
+        this.selectionCamera_?.setVerticalExaggeration(generation, extent);
 
         // First-load completion: fires once per map load.
         if (!this.mapLoadedFired_ && legacyMap.isReferenceFrameReady()) {
