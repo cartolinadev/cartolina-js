@@ -310,26 +310,6 @@ export default class InspectorInput {
                     if (bboxHit) hit = true;
                 }
 
-                if (this.subMode === 'radar') {
-
-                    let radarHit = true;
-                    switch (keyCode) {
-
-                    case 43: case 107:  // numpad +
-                        if (inspector.radarLod == null) inspector.radarLod = 8;
-                        inspector.radarLod++; break;
-                    case 45: case 109:  // numpad -
-                        if (inspector.radarLod == null) inspector.radarLod = 8;
-                        inspector.radarLod = Math.max(0, inspector.radarLod - 1);
-                        break;
-                    case 42: case 106:  // numpad *
-                        inspector.radarLod = null; break;
-                    default:
-                        radarHit = false; break;
-                    }
-                    if (radarHit) hit = true;
-                }
-
                 if (this.subMode === 'freeze') {
 
                     if (keyCode === 70 || keyCode === 102) {  // f
@@ -532,8 +512,6 @@ export default class InspectorInput {
 
             inspector.enableInspector();
             inspector.drawRadar = true;
-            inspector.radarLod = parseInt(value);
-            if (isNaN(inspector.radarLod)) inspector.radarLod = null;
             this.subMode = 'radar';
             break;
         }

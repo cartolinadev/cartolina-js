@@ -13,7 +13,7 @@ import type MapDraw from './draw';
 import type Renderer from '../renderer/renderer';
 import type TypedMap from './map';
 import type * as viewerConfig from '../viewer-config';
-import type { Lod, NodeInformation } from '../types';
+import type { NodeInformation } from '../types';
 import type { vec3 } from '../utils/math';
 import type EventBus from './event-bus';
 
@@ -232,34 +232,12 @@ export default class Map {
     /** Creates a geodata builder for constructing vector overlays. */
     createGeodata(): MapGeodataBuilder;
 
-    convertCoordsFromPublicToNav(
-        pos: vec3,
-        altitudeRef: MapCamera.AltitudeRef,
-        lod?: Lod,
-    ): vec3 | null;
-    convertCoordsFromNavToCanvas(
-        pos: vec3,
-        altitudeRef: MapCamera.AltitudeRef,
-        lod?: Lod,
-    ): vec3 | null;
-    convertCoordsFromNavToPublic(
-        pos: vec3,
-        altitudeRef: MapCamera.AltitudeRef,
-        lod?: Lod,
-    ): vec3 | null;
-    convertCoordsFromNavToPhys(
-        pos: vec3,
-        altitudeRef: MapCamera.AltitudeRef,
-        lod?: Lod,
-        includeSE?: boolean,
-    ): vec3 | null;
+    convertCoordsFromPublicToNav(pos: vec3): vec3 | null;
+    convertCoordsFromNavToCanvas(pos: vec3): vec3 | null;
+    convertCoordsFromNavToPublic(pos: vec3): vec3 | null;
+    convertCoordsFromNavToPhys(pos: vec3, includeSE?: boolean): vec3 | null;
     convertCoordsFromPhysToCameraSpace(pos: vec3): vec3;
-    getHitCoords(
-        screenX: number,
-        screenY: number,
-        altitudeRef: MapCamera.AltitudeRef,
-        lod?: Lod,
-    ): vec3 | null;
+    getHitCoords(screenX: number, screenY: number): vec3 | null;
 
     getFreeLayer(id: string): FreeLayer | undefined;
     getNavigationSrs(): MapSrs;

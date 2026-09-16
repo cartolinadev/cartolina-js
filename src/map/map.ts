@@ -10,7 +10,6 @@ import * as positionCodecs from './position-codecs';
 import EventBus from './event-bus';
 import type ConfigStore from '../config-store';
 import * as viewerConfig from '../viewer-config';
-import type { Lod } from './types';
 import type { vec3 } from '../utils/math';
 import * as utils from '../utils/utils';
 import { utilsUrl } from '../utils/url';
@@ -636,21 +635,14 @@ class Map {
 
     /**
      * Converts public (lon/lat/height) coordinates to navigation
-     * (Cartesian) coordinates.
+     * (Cartesian) coordinates. Heights are measured from the datum.
      *
      * @param pos `[lon, lat, height]` in public space
-     * @param altitudeRef what the height is measured from
-     * @param lod optional level-of-detail hint
      */
-    convertCoordsFromPublicToNav(
-        pos: vec3,
-        altitudeRef: MapCamera.AltitudeRef,
-        lod?: Lod,
-    ): vec3 | null {
+    convertCoordsFromPublicToNav(pos: vec3): vec3 | null {
 
         this.assertAlive();
-        return this.map?.convertCoordsFromPublicToNav(
-            pos, altitudeRef, lod) ?? null;
+        return this.map?.convertCoordsFromPublicToNav(pos) ?? null;
     }
 
     /**
@@ -659,58 +651,38 @@ class Map {
      * Returns `[x, y, depth]` in CSS pixels. A point is visible when
      * `depth <= 1` (in front of the camera).
      *
-     * @param pos `[x, y, z]` in navigation space
-     * @param altitudeRef what the height is measured from
-     * @param lod optional level-of-detail hint
+     * @param pos `[x, y, z]` in navigation space, the height measured
+     *   from the datum
      */
-    convertCoordsFromNavToCanvas(
-        pos: vec3,
-        altitudeRef: MapCamera.AltitudeRef,
-        lod?: Lod,
-    ): vec3 | null {
+    convertCoordsFromNavToCanvas(pos: vec3): vec3 | null {
 
         this.assertAlive();
-        return this.map?.convertCoordsFromNavToCanvas(
-            pos, altitudeRef, lod) ?? null;
+        return this.map?.convertCoordsFromNavToCanvas(pos) ?? null;
     }
 
     /**
      * Converts navigation coordinates to public (lon/lat/height)
-     * coordinates.
+     * coordinates. Heights are measured from the datum.
      *
      * @param pos `[x, y, z]` in navigation space
-     * @param altitudeRef what the height is measured from
-     * @param lod optional level-of-detail hint
      */
-    convertCoordsFromNavToPublic(
-        pos: vec3,
-        altitudeRef: MapCamera.AltitudeRef,
-        lod?: Lod,
-    ): vec3 | null {
+    convertCoordsFromNavToPublic(pos: vec3): vec3 | null {
 
         this.assertAlive();
-        return this.map?.convertCoordsFromNavToPublic(
-            pos, altitudeRef, lod) ?? null;
+        return this.map?.convertCoordsFromNavToPublic(pos) ?? null;
     }
 
     /**
      * Converts navigation coordinates to physical (ECEF) coordinates.
      *
-     * @param pos `[x, y, z]` in navigation space
-     * @param altitudeRef what the height is measured from
-     * @param lod optional level-of-detail hint
+     * @param pos `[x, y, z]` in navigation space, the height measured
+     *   from the datum
      * @param includeSE whether to apply super-elevation
      */
-    convertCoordsFromNavToPhys(
-        pos: vec3,
-        altitudeRef: MapCamera.AltitudeRef,
-        lod?: Lod,
-        includeSE?: boolean,
-    ): vec3 | null {
+    convertCoordsFromNavToPhys(pos: vec3, includeSE?: boolean): vec3 | null {
 
         this.assertAlive();
-        return this.map?.convertCoordsFromNavToPhys(
-            pos, altitudeRef, lod, includeSE) ?? null;
+        return this.map?.convertCoordsFromNavToPhys(pos, includeSE) ?? null;
     }
 
     /**
@@ -725,23 +697,16 @@ class Map {
     }
 
     /**
-     * Returns the geographic coordinates at the given canvas pixel.
+     * Returns the geographic coordinates at the given canvas pixel, the
+     * height measured from the datum.
      *
      * @param screenX canvas X coordinate in CSS pixels
      * @param screenY canvas Y coordinate in CSS pixels
-     * @param altitudeRef what the returned height is measured from
-     * @param lod optional level-of-detail hint
      */
-    getHitCoords(
-        screenX: number,
-        screenY: number,
-        altitudeRef: MapCamera.AltitudeRef,
-        lod?: Lod,
-    ): vec3 | null {
+    getHitCoords(screenX: number, screenY: number): vec3 | null {
 
         this.assertAlive();
-        return this.map?.getHitCoords(
-            screenX, screenY, altitudeRef, lod) ?? null;
+        return this.map?.getHitCoords(screenX, screenY) ?? null;
     }
 
     /**

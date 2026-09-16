@@ -624,22 +624,16 @@ class Viewer {
     // -------------------------------------------------------------------------
 
     /**
-     * Returns the geographic coordinates at the given canvas pixel.
+     * Returns the geographic coordinates at the given canvas pixel, the
+     * height measured from the datum.
      *
      * @param screenX canvas X coordinate in CSS pixels
      * @param screenY canvas Y coordinate in CSS pixels
-     * @param altitudeRef what the returned height is measured from
-     * @param lod optional level-of-detail hint
      */
-    getHitCoords(
-        screenX: number,
-        screenY: number,
-        altitudeRef: Map.AltitudeRef,
-        lod?: Map.Lod,
-    ): vec3 | null {
+    getHitCoords(screenX: number, screenY: number): vec3 | null {
 
         this.assertAlive();
-        return this.map_.getHitCoords(screenX, screenY, altitudeRef, lod);
+        return this.map_.getHitCoords(screenX, screenY);
     }
 
     // -------------------------------------------------------------------------
@@ -772,9 +766,7 @@ class Viewer {
         // The depth pass writes the distance to the surface as drawn,
         // which carries vertical exaggeration, so the point is
         // exaggerated the same way before its distance is measured.
-        const physCoords = this.convertCoordsFromNavToPhys(
-            pos, 'datum', undefined, true
-        );
+        const physCoords = this.convertCoordsFromNavToPhys(pos, true);
         if (!physCoords) return false;
 
         const canvasCoords = renderer.project2(
@@ -883,20 +875,16 @@ class Viewer {
 
     /**
      * Converts public (lon/lat/orthometric height) coordinates to navigation
-     * (lon/lat/geodetic height) coordinates.
+     * (lon/lat/geodetic height) coordinates. Heights are measured from the
+     * datum: the ellipsoid on a geocentric frame, the SRS's Z axis on a
+     * projected one.
      *
      * @param pos `[lon, lat, height]` in public space
-     * @param altitudeRef what the height is measured from
-     * @param lod optional level-of-detail hint
      */
-    convertCoordsFromPublicToNav(
-        pos: vec3,
-        altitudeRef: Map.AltitudeRef,
-        lod?: Map.Lod,
-    ): vec3 | null {
+    convertCoordsFromPublicToNav(pos: vec3): vec3 | null {
 
         this.assertAlive();
-        return this.map_.convertCoordsFromPublicToNav(pos, altitudeRef, lod);
+        return this.map_.convertCoordsFromPublicToNav(pos);
     }
 
     /**
@@ -905,55 +893,42 @@ class Viewer {
      * Returns `[x, y, depth]` in apparent pixels. A point is visible when
      * `depth <= 1` (in front of the camera).
      *
-     * @param pos `[x, y, z]` in navigation space
-     * @param altitudeRef what the height is measured from
-     * @param lod optional level-of-detail hint
+     * @param pos `[x, y, z]` in navigation space, the height measured
+     *   from the datum
      */
-    convertCoordsFromNavToCanvas(
-        pos: vec3,
-        altitudeRef: Map.AltitudeRef,
-        lod?: Map.Lod,
-    ): vec3 | null {
+    convertCoordsFromNavToCanvas(pos: vec3): vec3 | null {
 
         this.assertAlive();
-        return this.map_.convertCoordsFromNavToCanvas(pos, altitudeRef, lod);
+        return this.map_.convertCoordsFromNavToCanvas(pos);
     }
 
     /**
      * Converts navigation coordinates to public (lon/lat/height) coordinates.
+     * Heights are measured from the datum.
      *
      * @param pos `[x, y, z]` in navigation space
-     * @param altitudeRef what the height is measured from
-     * @param lod optional level-of-detail hint
      */
-    convertCoordsFromNavToPublic(
-        pos: vec3,
-        altitudeRef: Map.AltitudeRef,
-        lod?: Map.Lod,
-    ): vec3 | null {
+    convertCoordsFromNavToPublic(pos: vec3): vec3 | null {
 
         this.assertAlive();
-        return this.map_.convertCoordsFromNavToPublic(pos, altitudeRef, lod);
+        return this.map_.convertCoordsFromNavToPublic(pos);
     }
 
     /**
      * Converts navigation coordinates to physical (ECEF) coordinates.
      *
-     * @param pos `[x, y, z]` in navigation space
-     * @param altitudeRef what the height is measured from
-     * @param lod optional level-of-detail hint
+     * @param pos `[x, y, z]` in navigation space, the height measured
+     *   from the datum
      * @param applyVerticalExaggeration whether to apply vertical exaggeration
      */
     convertCoordsFromNavToPhys(
         pos: vec3,
-        altitudeRef: Map.AltitudeRef,
-        lod?: Map.Lod,
         applyVerticalExaggeration?: boolean,
     ): vec3 | null {
 
         this.assertAlive();
         return this.map_.convertCoordsFromNavToPhys(
-            pos, altitudeRef, lod, applyVerticalExaggeration);
+            pos, applyVerticalExaggeration);
     }
 
     /**

@@ -5,7 +5,6 @@ import GeographicLib from 'geographiclib';
 var MapConvert = function(map) {
     this.map = map;
     this.renderer = map.renderer;
-    this.config = map.config;
     this.measure = map.measure;
     this.isProjected = this.map.getNavigationSrs().isProjected();
 };
@@ -23,57 +22,33 @@ MapConvert.prototype.exaggerationExtent = function() {
 };
 
 
-// Navigation coordinates with the height measured from the datum
-// (the navigation SRS's ellipsoid, or its Z axis on a projected frame):
-// a terrain-referenced height gets the terrain height at the position
-// added, sampled at the given lod or the one a 10 m view extent asks for.
-MapConvert.prototype.toDatumHeight = function(coords, altitudeRef, lod) {
-    coords = [coords[0], coords[1], coords[2]];
-
-    if (altitudeRef == 'terrain') {
-        lod = (lod != null) ? lod : this.measure.getOptimalHeightLod(
-            coords, 10, this.config.mapNavSamplesPerViewExtent);
-        var surfaceHeight = this.measure.getSurfaceHeight(coords, lod);
-        coords[2] += surfaceHeight[0];
-    }
-
-    return coords;
-};
-
-
-MapConvert.prototype.getNavCoordsFromPublic = function(
-    coords, altitudeRef, lod) {
-
-    coords = this.toDatumHeight(coords, altitudeRef, lod);
+// Heights are measured from the datum throughout: the navigation SRS's
+// ellipsoid, or its Z axis on a projected frame.
+MapConvert.prototype.getNavCoordsFromPublic = function(coords) {
     return this.convertCoords(coords, 'public', 'navigation');
 };
 
 
-MapConvert.prototype.getPublicCoords = function(coords, altitudeRef, lod) {
-    coords = this.toDatumHeight(coords, altitudeRef, lod);
+MapConvert.prototype.getPublicCoords = function(coords) {
     return this.convertCoords(coords, 'navigation', 'public');
 };
 
 
-MapConvert.prototype.getPhysCoords = function(
-    coords, altitudeRef, lod, includeSE) {
-
-    coords = this.toDatumHeight(coords, altitudeRef, lod);
-
+MapConvert.prototype.getPhysCoords = function(coords, includeSE) {
     if (includeSE) {
-        coords[2] = this.renderer.getSuperElevatedHeight(
+        var height = this.renderer.getSuperElevatedHeight(
             coords[2], this.exaggerationExtent());
+
+        coords = [coords[0], coords[1], height];
     }
 
     return this.convertCoords(coords, 'navigation', 'physical');
 };
 
 
-MapConvert.prototype.getCameraSpaceCoords = function(coords, altitudeRef, lod) {
-    coords = this.toDatumHeight(coords, altitudeRef, lod);
-
-    coords[2] = this.renderer.getSuperElevatedHeight(
-        coords[2], this.exaggerationExtent());
+MapConvert.prototype.getCameraSpaceCoords = function(coords) {
+    coords = [coords[0], coords[1], this.renderer.getSuperElevatedHeight(
+        coords[2], this.exaggerationExtent())];
 
     var worldPos = this.convertCoords(coords, 'navigation', 'physical');
     var camPos = this.map.outerMap.camera.geometry().eye;
@@ -87,7 +62,7 @@ MapConvert.prototype.getCameraSpaceCoords = function(coords, altitudeRef, lod) {
 
 
 MapConvert.prototype.getCanvasCoords = function(
-    coords, altitudeRef, lod, physical, containsSE) {
+    coords, physical, containsSE) {
 
     var worldPos;
     if (physical) {
@@ -100,7 +75,7 @@ MapConvert.prototype.getCanvasCoords = function(
 
         worldPos = [coords[0] - camPos[0], coords[1] - camPos[1], coords[2] - camPos[2]];
     } else {
-        worldPos = this.getCameraSpaceCoords(coords, altitudeRef, lod);
+        worldPos = this.getCameraSpaceCoords(coords);
     }
 
     return this.renderer.project2(
@@ -114,20 +89,13 @@ MapConvert.prototype.transformPhysCoordsBySE = function(coords) {
 
 
 MapConvert.prototype.convertCoordsFromPhysToNav = function(
-    coords, altitudeRef, lod, containsSE) {
+    coords, containsSE) {
 
     coords = this.convertCoords(coords, 'physical', 'navigation');
 
     if (containsSE) {
         coords[2] = this.renderer.getUnsuperElevatedHeight(
             coords[2], this.exaggerationExtent());
-    }
-
-    if (altitudeRef == 'terrain') {
-        lod =  (lod != null) ? lod : this.measure.getOptimalHeightLod(
-            coords, 10, this.config.mapNavSamplesPerViewExtent);
-        var surfaceHeight = this.measure.getSurfaceHeight(coords, lod);
-        coords[2] -= surfaceHeight[0];
     }
 
     return coords;

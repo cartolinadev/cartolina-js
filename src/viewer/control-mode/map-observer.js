@@ -169,7 +169,7 @@ ControlModeMapObserver.prototype.doubleclick = function(event) {
     }
 
     //get hit coords with the height measured from the datum
-    var mapCoords = map.getHitCoords(coords[0], coords[1], 'datum');
+    var mapCoords = map.getHitCoords(coords[0], coords[1]);
 
     if (mapCoords) {
         var target = map.outerMap.camera.definition;

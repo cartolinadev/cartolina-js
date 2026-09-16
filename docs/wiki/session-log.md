@@ -3,6 +3,17 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — Coordinate conversions measure heights from the datum
+
+The public conversions and `getHitCoords` no longer take an altitude
+reference and a level of detail: a height is measured from the datum
+throughout, and a caller that wants a terrain height registers a
+terrain sample set. The inspector's terrain radar is such a caller: its
+16 by 16 grid is a registered set, placed anew when the center or the
+view extent moves, and a cell without an answer yet is drawn on the
+datum. The radar's level-of-detail override and its numpad keys are
+gone.
+
 ## 2026-09-16 — The camera's terrain heights come from the elevation store
 
 The camera no longer reads navigation tiles. Its nine registered

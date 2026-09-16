@@ -555,53 +555,45 @@ Map.prototype.convertCoords = function(sourceSrs, destinationSrs, coords) {
 };
 
 
-Map.prototype.convertCoordsFromNavToPublic = function(
-    pos, altitudeRef, lod) {
+Map.prototype.convertCoordsFromNavToPublic = function(pos) {
 
-    return this.convert.getPublicCoords(pos, altitudeRef, lod);
+    return this.convert.getPublicCoords(pos);
 };
 
 
-Map.prototype.convertCoordsFromPublicToNav = function(
-    pos, altitudeRef, lod) {
+Map.prototype.convertCoordsFromPublicToNav = function(pos) {
 
-    return this.convert.getNavCoordsFromPublic(pos, altitudeRef, lod);
+    return this.convert.getNavCoordsFromPublic(pos);
 };
 
 
-Map.prototype.convertCoordsFromNavToPhys = function(
-    pos, altitudeRef, lod, includeSE) {
+Map.prototype.convertCoordsFromNavToPhys = function(pos, includeSE) {
 
-    return this.convert.getPhysCoords(pos, altitudeRef, lod, includeSE);
+    return this.convert.getPhysCoords(pos, includeSE);
 };
 
 
-Map.prototype.convertCoordsFromPhysToNav = function(
-    pos, altitudeRef, lod, containsSE) {
+Map.prototype.convertCoordsFromPhysToNav = function(pos, containsSE) {
 
-    return this.convert.convertCoordsFromPhysToNav(
-        pos, altitudeRef, lod, containsSE);
+    return this.convert.convertCoordsFromPhysToNav(pos, containsSE);
 };
 
 
-Map.prototype.convertCoordsFromNavToCanvas = function(
-    pos, altitudeRef, lod) {
+Map.prototype.convertCoordsFromNavToCanvas = function(pos) {
 
-    return this.convert.getCanvasCoords(pos, altitudeRef, lod);
+    return this.convert.getCanvasCoords(pos);
 };
 
 
 Map.prototype.convertCoordsFromPhysToCanvas = function(pos, containsSE) {
 
-    return this.convert.getCanvasCoords(
-        pos, 'datum', null, true, containsSE);
+    return this.convert.getCanvasCoords(pos, true, containsSE);
 };
 
 
-Map.prototype.convertCoordsFromNavToCameraSpace = function(
-    pos, altitudeRef, lod) {
+Map.prototype.convertCoordsFromNavToCameraSpace = function(pos) {
 
-    return this.convert.getCameraSpaceCoords(pos, altitudeRef, lod);
+    return this.convert.getCameraSpaceCoords(pos);
 };
 
 
@@ -821,7 +813,7 @@ Map.prototype.getScreenDepth = function(
 };
 
 
-Map.prototype.getHitCoords = function(screenX, screenY, altitudeRef, lod) {
+Map.prototype.getHitCoords = function(screenX, screenY) {
     if (this.hitMapDirty) {
         this.outerMap.updateDepthHitmap();
     }
@@ -897,12 +889,6 @@ Map.prototype.getHitCoords = function(screenX, screenY, altitudeRef, lod) {
 
     navCoords[2] = this.renderer.getUnsuperElevatedHeight(
         navCoords[2], this.outerMap.selectionCamera.viewExtent);
-
-    if (altitudeRef == 'terrain') {
-        lod =  (lod != null) ? lod : this.measure.getOptimalHeightLod(navCoords, 100, this.config.mapNavSamplesPerViewExtent);
-        var surfaceHeight = this.measure.getSurfaceHeight(navCoords, lod);
-        navCoords[2] -= surfaceHeight[0];
-    }
 
     return navCoords;
 };

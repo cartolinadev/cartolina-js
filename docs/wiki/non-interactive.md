@@ -132,13 +132,13 @@ These methods are available directly on `Viewer`:
 
 ```js
 // Canvas pixel → geographic [lon, lat, height]
-viewer.getHitCoords(screenX, screenY, 'fix');
+viewer.getHitCoords(screenX, screenY);
 
 // Public (lon/lat/height) → navigation (Cartesian)
-viewer.convertCoordsFromPublicToNav([lon, lat, h], 'fix');
+viewer.convertCoordsFromPublicToNav([lon, lat, h]);
 
 // Navigation → canvas pixel [x, y, depth]
-viewer.convertCoordsFromNavToCanvas(navPos, 'fix');
+viewer.convertCoordsFromNavToCanvas(navPos);
 ```
 
 

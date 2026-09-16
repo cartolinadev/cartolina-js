@@ -95,9 +95,10 @@ Each frame, for each marker:
 
 1. Apply `show` / `hide` filter using the current waypoint `name`.
    Skip (hide) the marker if the filter excludes it.
-2. Height mode: `coords.length === 2` → `'float'`, else `'fix'`.
-3. `viewer.convertCoordsFromPublicToNav(coords, mode)` → nav `[x,y,z]`
-4. `viewer.convertCoordsFromNavToCanvas(navCoords, mode)` → canvas
+2. A two-element `coords` takes its height from the registered terrain
+   samples; a three-element one keeps its authored height.
+3. `viewer.convertCoordsFromPublicToNav(coords)` → nav `[x,y,z]`
+4. `viewer.convertCoordsFromNavToCanvas(navCoords)` → canvas
    `[px, py, depth]`
 5. Set CSS size on the `<img>` from config (`height`, optional `width`).
 6. `depth <= 1` (in front of camera): position element at
@@ -135,11 +136,9 @@ Two coordinate-conversion methods promoted from the legacy map wrapper
 to `Viewer` (in the "Hit testing and coordinate conversion" section):
 
 ```typescript
-convertCoordsFromPublicToNav(pos: vec3, mode: HeightMode,
-    lod?: Lod): vec3 | null
+convertCoordsFromPublicToNav(pos: vec3): vec3 | null
 
-convertCoordsFromNavToCanvas(pos: vec3, mode: HeightMode,
-    lod?: Lod): vec3 | null
+convertCoordsFromNavToCanvas(pos: vec3): vec3 | null
 ```
 
 Also adds:

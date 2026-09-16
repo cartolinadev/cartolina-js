@@ -23,7 +23,8 @@ var Inspector = function(core) {
 
     this.shakeCamera = false; 
     this.drawRadar = false;
-    this.radarLod = null;
+    this.radarSamples = null;
+    this.radarKey = null;
     this.debugValue = 0;
     this.measureMode = false;
     this.measurePoints = [];
@@ -147,45 +148,57 @@ Inspector.prototype.onMapUpdate = function() {
 
     var renderer = this.core.renderer, i, li, j, lj, p;
     
+    if (!this.drawRadar && this.radarSamples) {
+        map.outerMap.releaseRegisteredSamples(this.radarSamples);
+        this.radarSamples = null;
+        this.radarKey = null;
+    }
+
     if (this.drawRadar && this.circleTexture) {
-        //var renderer = this.core.getRendererInterface();
         var camera = map.outerMap.camera;
-        var probe = camera.clone();
         var count = 16;
         var step = camera.viewExtent / (count * 4);
-
         var cbuffer = new Array(count * count);
 
-/*        
-        var coords = pos.getCoords();
+        // the grid's cells are registered terrain samples, one per cell
+        // at the cell's own resolution, placed anew when the center or
+        // the view extent moved
+        var key = camera.center[0] + ' ' + camera.center[1] + ' '
+            + camera.viewExtent;
 
-        for (var j = 0; j < count; j++) {
-            for (var i = 0; i < count; i++) {
-                var screenCoords = map.convertCoordsFromNavToCanvas([coords[0] + i*step - count*0.5*step,
-                                                                       coords[1] + j*step - count*0.5*step, 0], "float", this.radarLod);
-        
-                cbuffer[j * count + i] = screenCoords;
-            }            
+        if (this.radarKey !== key) {
+            var probe = camera.clone();
+            var cells = new Array(count * count);
+
+            for (j = 0; j < count; j++) {
+                for (i = 0; i < count; i++) {
+                    var dx =  i*step - count*0.5*step;
+                    var dy =  j*step - count*0.5*step;
+
+                    probe.set({ center: camera.center });
+                    probe.pan(math.degrees(Math.atan2(dy, dx)),
+                        Math.sqrt(dx*dx + dy*dy));
+                    cells[j * count + i] = [probe.center[0], probe.center[1]];
+                }
+            }
+
+            if (this.radarSamples)
+                map.outerMap.releaseRegisteredSamples(this.radarSamples);
+
+            this.radarSamples = map.outerMap.registerSamples(cells, step);
+            this.radarKey = key;
         }
-*/
 
+        var heights = this.radarSamples.sampleHeight;
 
-        for (j = 0; j < count; j++) {
-            for (i = 0; i < count; i++) {
-                var dx =  i*step - count*0.5*step;
-                var dy =  j*step - count*0.5*step;
-                var a = Math.atan2(dy, dx);
-                var l = Math.sqrt(dx*dx + dy*dy);
+        for (i = 0, li = cbuffer.length; i < li; i++) {
+            var cell = this.radarSamples.positions[i];
 
-                probe.set({ center: camera.center });
-                probe.pan(math.degrees(a), l);
-                var coords = probe.center;
+            // a cell without a height yet is drawn on the datum
+            var height = isNaN(heights[i]) ? 0 : heights[i];
 
-                var screenCoords = map.convertCoordsFromNavToCanvas(
-                    [coords[0], coords[1], 0], 'terrain', this.radarLod);
-
-                cbuffer[j * count + i] = screenCoords;
-            }            
+            cbuffer[i] = map.convertCoordsFromNavToCanvas(
+                [cell[0], cell[1], height]);
         }
 
 

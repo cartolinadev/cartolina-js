@@ -97,7 +97,7 @@ import { map as createMap } from '../../build/cartolina.esm.js';
 
         var x   = cursorX;
         var y   = cursorY;
-        var nav = viewer.getHitCoords(x, y, 'fix');
+        var nav = viewer.getHitCoords(x, y);
 
         var depthApi    = viewer.getScreenDepth(x, y, 0);
         var depthApiStr = '—';
@@ -107,8 +107,8 @@ import { map as createMap } from '../../build/cartolina.esm.js';
         }
 
         if (nav) {
-            var pub    = viewer.convertCoordsFromNavToPublic(nav, 'fix');
-            var phys   = viewer.convertCoordsFromNavToPhys(nav, 'fix');
+            var pub    = viewer.convertCoordsFromNavToPublic(nav);
+            var phys   = viewer.convertCoordsFromNavToPhys(nav);
             var camVec = viewer.convertCoordsFromPhysToCameraSpace(phys);
             var groundDist = Math.hypot(camVec[0], camVec[1], camVec[2]);
 

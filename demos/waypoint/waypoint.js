@@ -404,7 +404,7 @@ export class WaypointMap {
 
                 // an authored height is public space, like a map position
                 navCoords = this._viewer.convertCoordsFromPublicToNav(
-                    [coords[0], coords[1], coords[2]], 'fix'
+                    [coords[0], coords[1], coords[2]]
                 );
             } else {
 
@@ -439,7 +439,7 @@ export class WaypointMap {
             }
 
             const canvas = this._viewer.convertCoordsFromNavToCanvas(
-                navCoords, 'fix'
+                navCoords
             );
 
             if (!canvas || canvas[2] > 1) {
