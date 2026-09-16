@@ -313,6 +313,7 @@ MapGeodataView.prototype.isReady = function(
             // Not yet settled: bring the retained samples up to date.
             if (this.heightcoding && !this.heightcodingUpdate) {
 
+                // Monolithic views have no tile and use geographic samples.
                 var tileId = this.tile ? this.tile.id : null;
                 var desiredGsd = this.map.outerMap.geodataHeightcodingGsd(
                     tileId, this.surface.displaySize);

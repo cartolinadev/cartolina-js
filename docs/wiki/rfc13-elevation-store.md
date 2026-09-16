@@ -506,7 +506,8 @@ Ownership and requested resolution will be:
 - tiled vector jobs: a `MapGeodata` owns a spatial-division set, activated by
   its `MapGeodataView`, at the tile's nominal side divided by `displaySize`;
 - monolithic vector jobs: a `MapGeodata` owns a geographic set, activated by
-  its `MapGeodataView`, targeting the highest rendered terrain LOD;
+  its `MapGeodataView`, with a ground-metre target derived from the highest
+  rendered terrain LOD and projection scale at the selection center;
 - camera: `MapCamera` owns registered geographic sets for nine probes from
   center to eye footprint, at `viewExtent / mapNavSamplesPerViewExtent`
   metres (four samples per view extent by default);
@@ -527,11 +528,11 @@ separate spatial-division partitioning work.
 #### Implemented state
 
 Registered sets and view-driven vector sets are implemented.
-`Map.geodataHeightcodingGsd()` still returns nominal node-SRS gsd on the
-monolithic path, while `GeographicSampleSet` accepts metres. That caller has not
-adopted section 5.2's unit contract. The resulting request receives an
-additional projection-scale conversion and does not preserve the intended
-highest-rendered-LOD target where the factor is not one.
+`Map.geodataHeightcodingGsd()` converts the monolithic target from nominal
+node-SRS units to ground metres at the selection center. This is an
+approximation: projection scale varies across the set, and the highest rendered
+LOD can belong to another node subtree. The store converts the common
+ground-metre target to node units separately at each geographic probe.
 
 ### 5.4 Query execution
 
@@ -720,8 +721,8 @@ Registration leaves the worker free while it waits for those heights.
 
 When draw traversal reaches a tiled view, the main thread updates its set at the
 tile-side-over-`displaySize` gsd. When the monolithic view is reached, it
-updates its whole geographic set at the current highest rendered terrain LOD. On
-either path, when answers change, the main thread sends one
+updates its whole geographic set at the ground-metre target described in
+section 5.3. On either path, when answers change, the main thread sends one
 `heightcoding-update` with the job ID, a monotonically increasing revision, and
 transferred typed arrays containing changed coordinate indices and heights. The
 first update may contain the complete answer. The worker retains the latest
@@ -1204,7 +1205,7 @@ messages. The final matched capture runs after this removal.
 
 The worker/main split and the protocol in section 5.6 are implemented. Gate 2
 was accepted in round 7; this review includes the subsequent payload and
-delivery contracts. The monolithic gsd caller's unit mismatch remains recorded
+delivery contracts. The monolithic gsd conversion is implemented as described
 in section 5.3. Small-budget frame-rate work remains tracked by [backlog
 #66](backlog.md#backlog-66).
 
@@ -2464,9 +2465,9 @@ Additional substantial changes:
 - Sections 3.1, 5.1–5.4: geographic sets request and return ground metres,
   converted per probe through the node's cached projection scale factor.
   Spatial-division sets retain nominal node units. Probe descent and lookup
-  share that conversion. Section 5.3 identifies the monolithic caller's
-  remaining nominal-to-metre contract mismatch rather than treating it as
-  implemented correctly.
+  share that conversion. The monolithic caller now converts its target to
+  ground metres at the selection center; section 5.3 records the approximation
+  involved in combining that node with the highest rendered LOD.
 - Sections 1, 2, 5.6, and 10.3: the elevation store enables requests for
   non-heightcoded geodata tiles and client-side heightcoding. The payload selects
   sampled coordinates per group; unsampled three-dimensional geometry keeps
@@ -2493,11 +2494,12 @@ The design text introduces proposed changes in future tense and defines the
 introduced concepts and their contracts in present tense. Implementation
 progress, departures from those contracts, and outstanding acceptance are
 recorded in the `Implemented state` blocks at the end of their corresponding
-sections, including the monolithic-gsd mismatch and gate-4 clearance parity.
+sections, including the monolithic-gsd approximation and gate-4 clearance
+parity.
 
 Requested: review the updated population and registration contracts, geographic
 and spatial-division gsd units, payload-selected worker heightcoding, and the
 implemented camera and pan paths alongside the 16-bit sample format already
 requested above. Assess the final design and recorded implementation state,
-and gate-3 and gate-4 acceptance, including the stated monolithic-gsd mismatch.
+and gate-3 and gate-4 acceptance, including the monolithic-gsd approximation.
 This is the author's updated review request; it does not confer sign-off.

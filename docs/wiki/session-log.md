@@ -3,6 +3,12 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — Monolithic heightcoding requests ground metres
+
+To match the geographic sample-set contract, monolithic heightcoding now
+converts its nominal target to ground metres at the selection center.
+The target still approximates the whole set using the highest rendered LOD.
+
 ## 2026-09-16 — Elevation-store heightcoding is the default
 
 `mapHeightcoding` defaults to `store`: geodata takes its heights from

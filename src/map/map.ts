@@ -1407,7 +1407,18 @@ class Map {
         return this.elevationStore_?.terrainEpoch ?? 0;
     }
 
-    /** Nominal requested gsd for one prepared geodata view. */
+    /**
+     * Requested sample spacing for a prepared geodata view.
+     * Tiled views use nominal node-SRS units for spatial-division sets;
+     * monolithic views use ground metres for geographic sets.
+     *
+     * @param tileId geodata tile ID, or null for monolithic geodata
+     * @param displaySize samples per tile side; used only for tiled views
+     * @returns requested gsd in the sample set's units, or null before
+     *   the reference frame or owning node is available, or when a
+     *   monolithic view has no rendered terrain LOD
+     * @internal Called by `MapGeodataView` before heightcoding updates.
+     */
     geodataHeightcodingGsd(
         tileId: readonly number[] | null,
         displaySize: number,
@@ -1419,30 +1430,44 @@ class Map {
 
         if (tileId) {
 
+            // Tiled geodata samples in its tile's spatial-division SRS.
             const node = refFrame.getSpatialDivisionNodeForTile(tileId);
             return node
                 ? refFrame.getNodeGsd(node, tileId[0], displaySize)
                 : null;
         }
 
-        let lod = -1;
+        if (tileId === null) {
 
-        for (const key of Object.keys(legacyMap.stats.renderedLods))
-            if (legacyMap.stats.renderedLods[Number(key)] > 0)
-                lod = Math.max(lod, Number(key));
+            // Monolithic geodata targets the highest rendered terrain LOD.
+            let lod = -1;
 
-        if (lod < 0) return null;
+            for (const key of Object.keys(legacyMap.stats.renderedLods))
+                if (legacyMap.stats.renderedLods[Number(key)] > 0)
+                    lod = Math.max(lod, Number(key));
 
-        const owner = refFrame.resolveSpatialDivisionNodes(
-            this.selectionCamera.center).find((entry) => {
+            if (lod < 0) return null;
 
-                const partitioning = entry.node.partitioning;
-                return !(partitioning && typeof partitioning === 'object')
-                    && partitioning !== 'none'
-                    && partitioning !== 'barren';
-            });
+            // Approximate the whole set's ground spacing at the selection
+            // center. Scale varies across the set, and the highest rendered
+            // LOD can come from a different node subtree.
+            const owner = refFrame.resolveSpatialDivisionNodes(
+                this.selectionCamera.center).find((entry) => {
 
-        return owner ? refFrame.getNodeGsd(owner.node, lod, 256) : null;
+                    const partitioning = entry.node.partitioning;
+                    return !(partitioning && typeof partitioning === 'object')
+                        && partitioning !== 'none'
+                        && partitioning !== 'barren';
+                });
+
+            if (!owner) return null;
+
+            // Geographic sample sets request spacing in ground metres.
+            return refFrame.getNodeGsd(owner.node, lod, 256)
+                / owner.node.scaleFactor(owner.coords);
+        }
+
+        return null;
     }
 
     /**
