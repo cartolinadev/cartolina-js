@@ -210,7 +210,7 @@ class ElevationStore {
                 const desired = Math.fround(set.desiredGsd);
                 const refs = this.refs_.get(set);
 
-                for (let index = 0; index < set.positions.length; index++) {
+                for (let index = 0; index < set.probes.length; index++) {
 
                     // a position the lookups have resolved already is
                     // read from their reference table
@@ -225,7 +225,7 @@ class ElevationStore {
                     } else {
 
                         const resolved = this.resolveGeographicPosition(
-                            set.positions[index]);
+                            set.probes[index]);
                         if (!resolved) continue;
 
                         node = resolved.node;
@@ -685,8 +685,8 @@ class ElevationStore {
                 // A spatial-division coordinate is its own store position;
                 // its node is the whole set's node.
                 node = spatialNode!;
-                coords[0] = sampleSet.positions[index * 2];
-                coords[1] = sampleSet.positions[index * 2 + 1];
+                coords[0] = sampleSet.probes[index * 2];
+                coords[1] = sampleSet.probes[index * 2 + 1];
                 const extents = node.extents;
 
                 if (!productiveNode(node)
@@ -707,7 +707,7 @@ class ElevationStore {
                 if (refs.nodeIndex![index] < 0) {
 
                     const resolved = this.resolveGeographicPosition(
-                        sampleSet.positions[index]);
+                        sampleSet.probes[index]);
 
                     if (!resolved) continue;
 
@@ -1342,13 +1342,14 @@ namespace ElevationStore {
     export type Position = readonly [number, number];
 
     /**
-     * Common retained storage for one stable position list. The answers
-     * live on the set, so a store reset leaves the last heights in place
-     * until the units that answered come back.
+     * Common retained storage for one stable list of probes, the
+     * positions the store answers heights at. The answers live on the
+     * set, so a store reset leaves the last heights in place until the
+     * units that answered come back.
      */
-    export abstract class SampleSetBase<Positions> {
+    export abstract class SampleSetBase<Probes> {
 
-        /** Resolved height per position, NaN where no terrain covers it.
+        /** Resolved height per probe, NaN where no terrain covers it.
          * The store fills it; callers read it. */
         readonly sampleHeight: Float32Array;
 
@@ -1364,7 +1365,7 @@ namespace ElevationStore {
         generation = 0;
 
         protected constructor(
-            readonly positions: Positions,
+            readonly probes: Probes,
             public desiredGsd: number,
             count: number,
         ) {
@@ -1374,31 +1375,31 @@ namespace ElevationStore {
         }
     }
 
-    /** Geographic positions resolved by the store. */
+    /** Geographic probes resolved by the store. */
     export class GeographicSampleSet extends
             SampleSetBase<readonly Position[]> {
 
         readonly coordinateSpace?: 'geographic';
 
-        constructor(positions: readonly Position[], desiredGsd: number) {
+        constructor(probes: readonly Position[], desiredGsd: number) {
 
-            super(positions, desiredGsd, positions.length);
+            super(probes, desiredGsd, probes.length);
         }
     }
 
-    /** Packed positions in one spatial division node's SRS. */
+    /** Packed probes in one spatial division node's SRS. */
     export class SpatialDivisionSampleSet extends
             SampleSetBase<Float64Array> {
 
         readonly coordinateSpace = 'spatial-division';
 
         constructor(
-            positions: Float64Array,
+            probes: Float64Array,
             desiredGsd: number,
             readonly node: MapDivisionNode,
         ) {
 
-            super(positions, desiredGsd, positions.length / 2);
+            super(probes, desiredGsd, probes.length / 2);
         }
     }
 

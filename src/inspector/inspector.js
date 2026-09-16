@@ -192,7 +192,7 @@ Inspector.prototype.onMapUpdate = function() {
         var heights = this.radarSamples.sampleHeight;
 
         for (i = 0, li = cbuffer.length; i < li; i++) {
-            var cell = this.radarSamples.positions[i];
+            var cell = this.radarSamples.probes[i];
 
             // a cell without a height yet is drawn on the datum
             var height = isNaN(heights[i]) ? 0 : heights[i];

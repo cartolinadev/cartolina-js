@@ -235,13 +235,12 @@ The elevation store (`src/map/elevation-store.ts`) is a GPU height
 field over the terrain the map has drawn, owned by `Map`. It answers
 one question: the terrain height at a position. The camera, geodata
 heightcoding, the waypoint demo and the measure control ask it, through
-positions they register with the map and read back as the answers
-arrive.
+probes they register with the map and read back as the answers arrive.
 
 The store is filled by an elevation pass that runs the terrain
 traversal once a second with its own output, so it holds what the
-colour pass draws, and it descends further to reach registered
-positions the view does not see. Design, memory model and lookups:
+colour pass draws, and it descends further to reach registered probes
+the view does not see. Design, memory model and lookups:
 [rfc13-elevation-store.md](rfc13-elevation-store.md).
 
 ## Public API Direction

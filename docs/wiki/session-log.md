@@ -3,6 +3,12 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — A registered position is a probe
+
+The terrain sample set's `positions` field is `probes`, the word the
+elevation store already uses for a registered position; a sample is
+the height answered at a probe.
+
 ## 2026-09-16 — Camera geometry is a getter fed from the tick
 
 `Map.tick` tells the view camera and the frozen selection camera the

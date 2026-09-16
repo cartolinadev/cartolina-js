@@ -672,29 +672,30 @@ class Viewer {
     }
 
     /**
-     * Registers positions whose terrain heights the map keeps current.
+     * Registers probes, positions whose terrain heights the map keeps
+     * current.
      *
-     * On a geocentric frame, positions are geographic, longitude and latitude
+     * On a geocentric frame, probes are geographic, longitude and latitude
      * on the reference ellipsoid, the retrieved heights are geodetic height
      * above it.
      *
-     * In the returned set, `sampleHeight` reads NaN for a position until the
+     * In the returned set, `sampleHeight` reads NaN for a probe until the
      * terrain covering it is drawn, then holds its height at the resolution
      * `sampleGsd` records and refines as finer terrain loads; `generation`
-     * counts the changes. Positions are fixed for the set's life: a moved
-     * position requires a new registration.
+     * counts the changes. Probes are fixed for the set's life: a moved
+     * probe requires a new registration.
      *
      * Release a set once it is no longer needed.
      *
-     * @param positions `[lon, lat]` each
+     * @param probes `[lon, lat]` each
      * @param desiredGsd ground sample distance asked for, in the units
      *   of the reference frame's spatial division; zero asks for the
      *   finest terrain there is
      * @returns the registered set, read synchronously
-     * @throws on a non-finite gsd or position
+     * @throws on a non-finite gsd or probe
      */
     registerTerrainSamples(
-        positions: readonly (readonly [number, number])[],
+        probes: readonly (readonly [number, number])[],
         desiredGsd: number,
     ): Map.TerrainSamples {
 
@@ -704,13 +705,12 @@ class Viewer {
             throw new RangeError('registerTerrainSamples: desiredGsd must '
                 + 'be finite and non-negative.');
 
-        for (const position of positions)
-            if (!Number.isFinite(position[0])
-                    || !Number.isFinite(position[1]))
+        for (const probe of probes)
+            if (!Number.isFinite(probe[0]) || !Number.isFinite(probe[1]))
                 throw new TypeError('registerTerrainSamples: every '
-                    + 'position must contain two finite numbers.');
+                    + 'probe must contain two finite numbers.');
 
-        return this.map_.registerSamples(positions, desiredGsd);
+        return this.map_.registerSamples(probes, desiredGsd);
     }
 
     /** Releases a set from `registerTerrainSamples`.

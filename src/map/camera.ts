@@ -799,7 +799,7 @@ class MapCamera {
 
     /**
      * Registers the segment samples anew whenever the geometry changed:
-     * `SampleCount + 1` positions on the chord from the center, at index
+     * `SampleCount + 1` probes on the chord from the center, at index
      * 0, to the eye, the last being the eye's footprint.
      */
     private updateSamples(): void {
@@ -808,7 +808,7 @@ class MapCamera {
 
         const geometry = this.geometry;
         const convert = this.legacyMap().convert;
-        const positions: [number, number][] = [];
+        const probes: [number, number][] = [];
 
         for (let index = 0; index <= SampleCount; index++) {
 
@@ -818,12 +818,12 @@ class MapCamera {
             const [sampleX, sampleY] = convert.convertCoords(
                 point, 'physical', 'navigation');
 
-            positions.push([sampleX, sampleY]);
+            probes.push([sampleX, sampleY]);
         }
 
         if (this.samples_) this.map_.releaseRegisteredSamples(this.samples_);
         this.samples_ = this.map_.registerSamples(
-            positions, this.sampleGsd());
+            probes, this.sampleGsd());
         this.samplesStale_ = false;
     }
 

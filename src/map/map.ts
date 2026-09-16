@@ -1338,26 +1338,26 @@ class Map {
     }
 
     /**
-     * Registers positions whose terrain heights the map keeps current.
-     * The set is updated from the elevation store every tick: a height
-     * reads NaN until the terrain covering its position is drawn, then
-     * refines as finer terrain loads. Positions are copied and fixed for
-     * the set's life; a moved position requires a new registration.
+     * Registers probes, positions whose terrain heights the map keeps
+     * current. The set is updated from the elevation store every tick:
+     * a height reads NaN until the terrain covering its probe is drawn,
+     * then refines as finer terrain loads. Probes are copied and fixed
+     * for the set's life; a moved probe requires a new registration.
      *
-     * @param positions navigation-SRS positions, `[x, y]` each
+     * @param probes navigation-SRS positions, `[x, y]` each
      * @param desiredGsd ground sample distance asked for, in the units
      *   of the reference frame's spatial division; zero asks for the
      *   finest terrain there is
      */
     registerSamples(
-        positions: readonly ElevationStore.Position[],
+        probes: readonly ElevationStore.Position[],
         desiredGsd: number,
     ): Map.TerrainSamples {
 
         this.assertAlive();
 
         const samples = new ElevationStore.GeographicSampleSet(
-            positions.map(([x, y]) => [x, y]), desiredGsd);
+            probes.map(([x, y]) => [x, y]), desiredGsd);
 
         this.registeredSamples_.push(samples);
         return samples;
