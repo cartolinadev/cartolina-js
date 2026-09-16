@@ -406,17 +406,31 @@ class MapCamera {
      */
     update(): void {
 
-        const samples = this.samples_;
+        const sets = this.sampleSets_;
         const heights = this.terrainHeights_;
+        let answered = -1;
 
-        if (samples) {
+        // oldest first, so the newest answer wins
+        for (let setIndex = 0; setIndex < sets.length; setIndex++) {
+
+            const samples = sets[setIndex].sampleHeight;
 
             for (let index = 0; index <= SampleCount; index++) {
 
-                const height = samples.sampleHeight[index];
-                if (!Number.isNaN(height)) heights[index] = height;
+                const height = samples[index];
+                if (Number.isNaN(height)) continue;
+
+                heights[index] = height;
+                answered = setIndex;
             }
         }
+
+        // a set older than the newest answered one is released; the
+        // newer ones stay registered until the store answers them
+        for (let setIndex = 0; setIndex < answered; setIndex++)
+            this.map_.releaseRegisteredSamples(sets[setIndex]);
+
+        if (answered > 0) sets.splice(0, answered);
 
         const stats = this.legacyMap().stats;
 
@@ -798,33 +812,52 @@ class MapCamera {
     }
 
     /**
-     * Registers the segment samples anew whenever the geometry changed:
+     * Registers the segment samples anew when the geometry moved them:
      * `SampleCount + 1` probes on the chord from the center, at index
-     * 0, to the eye, the last being the eye's footprint.
+     * 0, to the eye, the last being the eye's footprint. A moving
+     * camera registers a set every frame; `update` releases each once
+     * a newer one is answered, so no answer is lost and the accepted
+     * heights follow the terrain continuously.
      */
     private updateSamples(): void {
 
-        if (this.samples_ && !this.samplesStale_) return;
+        if (!this.samplesStale_) return;
+        this.samplesStale_ = false;
 
         const geometry = this.geometry;
-        const convert = this.legacyMap().convert;
-        const probes: [number, number][] = [];
+        const gsd = this.sampleGsd();
+        const points: math.vec3[] = [];
 
         for (let index = 0; index <= SampleCount; index++) {
 
             const fraction = index / SampleCount;
-            const point = axpby(1 - fraction, geometry.center,
-                fraction, geometry.eye);
-            const [sampleX, sampleY] = convert.convertCoords(
-                point, 'physical', 'navigation');
-
-            probes.push([sampleX, sampleY]);
+            points.push(axpby(1 - fraction, geometry.center,
+                fraction, geometry.eye));
         }
 
-        if (this.samples_) this.map_.releaseRegisteredSamples(this.samples_);
-        this.samples_ = this.map_.registerSamples(
-            probes, this.sampleGsd());
-        this.samplesStale_ = false;
+        // an accepted height rebuilds the geometry without moving the
+        // probes; the registration stands then
+        const registered = this.probePoints_;
+
+        if (registered && gsd === this.probeGsd_
+                && points.every((point, index) =>
+                    point[0] === registered[index][0]
+                    && point[1] === registered[index][1]
+                    && point[2] === registered[index][2]))
+            return;
+
+        const convert = this.legacyMap().convert;
+        const probes = points.map((point) => {
+
+            const [x, y] = convert.convertCoords(
+                point, 'physical', 'navigation');
+
+            return [x, y] as [number, number];
+        });
+
+        this.sampleSets_.push(this.map_.registerSamples(probes, gsd));
+        this.probePoints_ = points;
+        this.probeGsd_ = gsd;
     }
 
     /**
@@ -881,10 +914,15 @@ class MapCamera {
     /** The accepted heights of the segment samples, NaN until answered. */
     private terrainHeights_ = new Float64Array(SampleCount + 1).fill(NaN);
 
-    /** The registered segment samples, and whether the geometry moved
-     * since they were placed. */
-    private samples_: Map.TerrainSamples | null = null;
+    /** The registered segment sample sets, oldest first, and whether
+     * the geometry moved since the newest was placed. */
+    private readonly sampleSets_: Map.TerrainSamples[] = [];
     private samplesStale_ = true;
+
+    /** The physical positions and cell size the newest set was
+     * registered at. */
+    private probePoints_: math.vec3[] | null = null;
+    private probeGsd_ = 0;
 
     private geometry_: MapCamera.Geometry | null = null;
 

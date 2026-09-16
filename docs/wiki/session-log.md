@@ -3,6 +3,14 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — The camera's sets stay registered until a newer one is answered
+
+A continuous pan registered the camera's probes anew every frame and
+released the set before the store's readback could land, so the
+accepted height froze for the pan and jumped when it ended. The camera
+now keeps every set it registered until a newer one has been answered,
+then releases the older ones.
+
 ## 2026-09-16 — A registered position is a probe
 
 The terrain sample set's `positions` field is `probes`, the word the
