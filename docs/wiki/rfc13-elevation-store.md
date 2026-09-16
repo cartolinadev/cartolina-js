@@ -1,10 +1,8 @@
 # RFC 13: the elevation store
 
 **Status:** In review
-**Implementation:** Partially implemented — foundation and gates 1–2 complete;
-gates 3–4 pending.
 **Opened:** 2026-08-21
-**Related:** [backlog #1](backlog.md#backlog-1),
+**Related:** [backlog #1](backlog-archive.md#backlog-1),
 [nav-tiles.md](nav-tiles.md),
 [reference-frames.md](reference-frames.md),
 [gpu-subsystem.md](gpu-subsystem.md)
@@ -12,176 +10,173 @@ gates 3–4 pending.
 
 ## 1. Context
 
-Cartolina needs terrain elevation whenever it places a two-dimensional
-position on the three-dimensional map. Current examples are:
+Cartolina needs terrain elevation whenever it places a two-dimensional position
+on the three-dimensional map. Current examples are:
 
 - a floating map position;
 - terrain following while the user pans;
 - a waypoint whose input contains longitude and latitude only; and
 - every terrain-following coordinate in tiled or monolithic geodata.
 
-The client currently obtains the first three values from navigation tiles.
-A navigation tile is a separately produced and delivered elevation raster.
-Its finest available LOD can be coarser than the mesh which is on screen, and
-its delivered representation has no coverage mask. It can therefore disagree
-with the rendered terrain.
+The height source needs to represent the composed terrain selected for the map.
+A separately delivered navigation tile can disagree with that terrain: its
+finest LOD can be coarser than the rendered mesh, and its serialized height
+raster omits coverage. The [navtile encoder][vts-navtile-encoding] writes an
+eight-bit height image scaled by the metanode height range, even though the
+in-memory navtile contains both a height grid and a coverage mask. That
+delivered representation cannot distinguish an inpainted value outside coverage
+from terrain data. [Backlog #1](backlog-archive.md#backlog-1) motivates
+terrain-consistent heights for point placement and visibility.
 
-The [navtile encoder][vts-navtile-encoding] shows where coverage is lost. An
-in-memory navtile contains a height grid and a coverage mask, but serialization
-writes only an eight-bit height image scaled by the metanode height range. The
-client therefore cannot distinguish an inpainted value outside coverage from
-terrain data.
+Vector delivery supports both server-heightcoded three-dimensional geodata and
+planar coordinates which the client heightcodes. The latter removes server DEM
+sampling from that delivery path. Tiled and monolithic vector layers will use
+the elevation store for planar positions and builder-authored terrain-relative
+positions. Plain three-dimensional groups keep their delivered heights.
 
-[Backlog #1](backlog.md#backlog-1) records the measured consequence at
-Mount Whitney. The navigation tile returns 3480 m while the mesh renders
-3597 m. The waypoint is projected below a ridge and is classified as hidden.
+The elevation store will allow the client to request non-heightcoded geodata
+tiles and heightcode them against the map's terrain. The client advertises that
+capability through the layer protocol; see
+[layer-protocol.md](layer-protocol.md) for the delivery contract. Vector
+metatiles are outside the scope of this RFC.
 
-The tileserver handles tiled geodata differently. It heightcodes every
-geographic coordinate before delivery. The server decodes the vector tile,
-samples the configured DEM, and emits three-dimensional geodata together with
-a metatile. This work is one of the costs which the planned vector redesign
-removes.
+Vector heightcoding will be camera-bound: its sample updates follow active draw
+views at the resolution those views request. Registered probes additionally
+provide heights for applications and the camera outside the current view.
 
-The intended vector source reads ordinary two-dimensional tiles, including
-OpenMapTiles data, and adds terrain height in the client. The elevation store
-does not implement that source format. It implements the client-side
-heightcoding machinery the format will use after geodata metatiles and
-server-side heightcoding are retired.
-
-Client-side heightcoding is camera-bound. It heightcodes geometry for the
-current view at the terrain resolution the current view can use. It does not
-populate terrain outside the traversal or above the resolution selected for
-rendering, because geometry outside the current view is not drawn by that
-view.
-
-Raster elevation sources provide another illustration of the boundary. A
-raster source already contains heights while `cartolina-surface` provides an
-irregular mesh. A consumer should query the terrain selected by the map
-without knowing which representation supplied it. Raster terrain itself is
-out of scope.
+Raster elevation sources provide another illustration of the boundary. A raster
+source already contains heights while `cartolina-surface` provides an irregular
+mesh. A consumer should query the terrain selected by the map without knowing
+which representation supplied it. Raster terrain itself is out of scope.
 
 
 ## 2. Decision and scope
 
-`Map` will own an elevation store. It is a bounded, temporal, GPU-backed
-height field derived from terrain resources which are ready for normal
-rendering.
+`Map` will own an elevation store: a bounded, temporal, GPU-backed height field
+derived from terrain meshes. The store will supply client-side vector
+heightcoding, camera terrain heights, waypoint placement, and application
+terrain samples.
 
-Population follows the current frustum-culled terrain traversal. The LRU may
-retain units populated by earlier views, but no off-camera pass refreshes them.
-A visited rig is rasterized over its complete tile UV extent without a
-viewport scissor. Its unit therefore extends beyond the visible part of that
-tile. Coverage does not, however, widen with LOD past the tiles that straddle
-the view edge: a node whose on-screen quadrants are watertight returns before
-its own rig draws, so its unit holds only the reduction of the drawn children,
-and an off-screen quadrant with no drawn descendant stays a hole up to the
-node root. Filling it would need the node's own rig, hence a terrain request,
-which section 12 rejects. A lookup can still miss. Current-view lookup is the
-only supported population model.
+Population will combine the selection camera's terrain descent with the
+positions of registered sample sets, called probes. Vector jobs drive their own
+sample updates when draw traversal reaches them; their sets are not registered
+probes and do not extend population beyond the view. Registered probes keep
+their positions sampled even off screen and may request terrain at their target
+LOD. Both use the same source order, fallback selection, and coverage
+composition.
 
-The store follows the same tile selection, source order, fallback, and partial
-coverage rules as terrain drawing. It never requests a metatile, mesh,
-texture, or raster. An elevation pass may use a render rig once that rig is
-ready for normal rendering; it need not wait for a color frame to draw it.
+A visited rig is rasterized over its complete tile UV extent without a viewport
+scissor. Its unit extends beyond the visible part of the tile. View coverage
+alone does not widen with LOD beyond tiles straddling the view edge: an
+off-screen quadrant with no drawn descendant can remain a hole up to the node
+root. Probe descent preserves the gaps a requested ancestor must fill and
+reaches off-screen probe positions. A lookup can still miss while terrain loads
+or where terrain has no coverage. The LRU may retain earlier views.
+
+The elevation sink needs mesh readiness alone; it does not wait for imagery or
+normal maps. The pass can request metanodes and meshes under its descent rules.
+Lookup itself reads only resident store units. There is no independent terrain
+loader or source-selection algorithm.
 
 The store has one canonical value at each covered sample. It does not record
 which terrain source supplied the value. A change to the terrain source list
-clears the store. Values already retained by consumers are not withdrawn
-merely because a region is later evicted or no longer covered by the store.
+clears the store. Values already retained by consumers are not withdrawn merely
+because a region is later evicted or no longer covered by the store.
 
-Mesh terrain is written without filtering. A future VHR input will be able to
-apply morphological opening to its rasterized height field before composition.
-Only the opened field is then stored. Most terrain sources will continue to
-produce an effectively unfiltered field, and the store will never retain a
-second raw VHR field.
+Mesh terrain will be written without filtering. The VHR extension point supports
+morphological opening of a rasterized input before composition (section 9). When
+opening is configured, only the opened field is stored. Ordinary terrain sources
+produce an unfiltered field; the store retains one canonical field.
 
-The design delivers:
+The design will deliver:
 
 - the store representation, population pass, lookup, and memory policy;
-- one retained sample-set update operation for one or many positions;
+- retained sample sets for one or many probes, with automatic updates for
+  registered sets and explicit updates for vector jobs;
 - waypoint placement through the store;
-- switchable client-side heightcoding for tiled and monolithic geodata, plus
-  comparison against existing server-side heights;
+- client-side heightcoding for tiled and monolithic vector layers, with
+  requests for non-heightcoded geodata tiles and server-heightcoded delivery
+  available for comparison;
 - store-based resolution of floating map positions; and
 - store-based terrain following during pan motion.
 
-Each of the last four items is an implementation and manual validation gate.
-Work stops after each gate until its manual result has been accepted.
+Each of the last four items has an application validation gate. The separate
+foundation milestone will establish explicit sinks and pass entry points while
+preserving terrain behavior. Section 10 defines the sequence and acceptance
+criteria.
 
-The sink extraction and `drawChannel` removal land first as a separate,
-behaviour-preserving foundation milestone. They are validated independently
-before elevation-store implementation begins.
+Out of scope: removal of vector metatiles, removal of server-side heightcoding
+as a delivery option, spatial-division onboarding for monolithic layers, planar
+polygon triangulation, raster terrain, node height ranges, and VHR morphological
+opening, and changes to vector tile encoding formats. In scope are the ability
+to request non-heightcoded geodata tiles, their client-side heightcoding, and
+elimination of navigation-tile client dependencies. Sections 8 and 9 state
+constraints for node-range and VHR extensions.
 
-Out of scope: a two-dimensional vector source format, removal of geodata
-metatiles from delivered tiled geodata, removal of server-side heightcoding as
-a delivery option, spatial-division onboarding for monolithic geodata, raster
-terrain, full navigation-tile removal, node height ranges, and VHR
-morphological opening. Sections 8 and 9 state the representation constraints
-needed by those later changes.
-
-Geodata parsing, coordinate conversion, and geometry rebuilding belong to the
-geodata worker. Main-thread geodata code does none of them. When a payload and
-its configuration require client heightcoding, the worker converts tiled
-coordinates into the spatial division SRS of the tile's reference-frame node
-and monolithic coordinates into the geographic SRS accepted by the store. It
-then registers the coordinate set with the main thread. The main thread retains
-the set, updates its heights from the elevation store while the corresponding
-geodata is reached by draw traversal, and returns changed heights. The worker
-applies the heights and rebuilds the render data.
+The geodata worker will own vector parsing, coordinate conversion, and geometry
+rebuilding. Main-thread vector code will perform none of them. The worker
+submits tiled positions in the tile's reference-frame-node spatial division SRS
+and monolithic positions in the navigation SRS accepted by geographic sample
+sets. The main thread retains the set, updates its heights while draw traversal
+reaches the vector view, and returns changed heights. The worker applies the
+heights and rebuilds the render data.
 
 This ownership leaves terrain-dependent work on the thread which owns the
-terrain traversal and GPU store, and geodata-dependent work on the thread
-which already parses geodata and builds render jobs. Neither side reconstructs
-the other's data model.
+terrain traversal and GPU store, and geodata-dependent work on the thread which
+already parses geodata and builds render jobs. Neither side reconstructs the
+other's data model.
 
 
 ## 3. Height and composition
 
 ### 3.1 Coordinate meaning
 
-The store accepts geographic and spatial-division sample sets. Geographic is
-the default. On a geocentric reference frame, a geographic position is
-longitude and latitude in the geographic SRS of the reference ellipsoid, and
-the returned value is geodetic height above that ellipsoid. On a projected
-reference frame, a geographic position is physical XY and the returned value
-is physical Z.
+The store will accept geographic and spatial-division sample sets. Geographic is
+the default. On a geocentric reference frame, a geographic position is longitude
+and latitude in the reference frame's navigation SRS, and the returned value is
+geodetic height above the reference ellipsoid. On a projected reference frame, a
+geographic position is navigation-SRS XY and the returned value is physical Z.
+Application coordinate conversions will measure heights from the datum;
+terrain-relative placement will read a sample explicitly.
 
 A spatial-division sample set names one reference-frame node and supplies all
 positions in that node's spatial division SRS. Every position in the set must
 belong to that node. The store validates the set against the node and derives
 node-local and tile coordinates directly. A position outside the node is a
-caller error; the store leaves that sample undefined and does not search
-another node for it. It performs no SRS conversion or reference-frame-node
-search for that set. Returned height has the same meaning as for a geographic
-set.
+caller error; the store leaves that sample undefined and does not search another
+node for it. It performs no SRS conversion or reference-frame-node search for
+that set. Returned height has the same meaning as for a geographic set.
 
 The stored value never includes vertical exaggeration. Exaggeration is a
-rendering transform. A height function already applied to mesh geometry is
-part of that geometry and is present in the store.
+rendering transform. A height function already applied to mesh geometry is part
+of that geometry and is present in the store.
 
 Reference-frame consistency is not an elevation-store concern. The reference
-frame must validate its coordinate systems when it is parsed. That work is
-tracked by [backlog #54](backlog.md#backlog-54), rather than repeated by
-the store.
+frame validates its coordinate systems when parsed; the store relies on that
+contract.
+
+#### Implemented state
+
+Reference-frame validation remains tracked by [backlog
+#54](backlog.md#backlog-54).
 
 ### 3.2 Height extraction in the shader
 
-For a geocentric frame, the elevation vertex shader reconstructs absolute
+For a geocentric frame, the elevation vertex shader will reconstruct absolute
 physical coordinates by adding `uFrame.physicalEyePos.xyz` to the
 camera-relative position produced by `uModel`. Both operands and the result are
 float32. At Earth radius the reconstructed Cartesian components have a 0.5 m
 unit in the last place. The subsequent ellipsoid calculation subtracts
-quantities near Earth radius, so its camera-dependent height quantization is
-of order one metre. The planned consumers do not require better than
-metre-scale height, and the stored sample (section 4.2) is quantized more
-finely than this.
+quantities near Earth radius, so its camera-dependent height quantization is of
+order one metre. The consumers do not require better than metre-scale height,
+and the stored sample (section 4.2) is quantized more finely than this.
 
-The shader then converts the Cartesian position to geodetic height. The
-semi-minor axis `b` is derived from the semi-major axis and major-to-minor
-ratio in `uFrame.bodyParams`.
+The shader will then convert the Cartesian position to geodetic height. The
+semi-minor axis `b` is derived from the semi-major axis and major-to-minor ratio
+in `uFrame.bodyParams`.
 
-The shader uses Bowring's formula. With semi-major axis `a`, semi-minor axis
-`b`, `p = length(xy)`, first eccentricity squared `e2`, and second
+The shader will use Bowring's formula. With semi-major axis `a`, semi-minor
+axis `b`, `p = length(xy)`, first eccentricity squared `e2`, and second
 eccentricity squared `ep2`:
 
 ```text
@@ -199,25 +194,30 @@ normal = [cos(lat) * cos(lon),
 height = dot(ecef - q, normal)
 ```
 
-The geocentric axis uses `abs(z) - b`. A projected frame writes physical Z
-and does not run this conversion.
+The geocentric axis uses `abs(z) - b`. A projected frame writes physical Z and
+does not run this conversion. Height will be extracted at mesh vertices and
+interpolated across each triangle. Extracting height from an interpolated
+Cartesian position instead measures the chord beneath the ellipsoid and
+underestimates height on coarse meshes.
 
 This shader calculation exists because `proj4` is not available in GLSL. It
-computes the same ellipsoidal quantity as the library's CPU SRS conversion.
-The frame shader and `VerticalExaggeration` currently use a less accurate
-scaled-sphere estimate for the same quantity.
-[Backlog #55](backlog.md#backlog-55) tracks replacing both estimates with one
-shared calculation. The elevation store needs the accurate formula for stored
-height.
+computes the same ellipsoidal quantity as the library's CPU SRS conversion. The
+elevation store requires the accurate formula for stored height.
+
+#### Implemented state
+
+Vertex-stage height extraction is implemented. The frame shader and
+`VerticalExaggeration` still use a scaled-sphere estimate; [backlog
+#55](backlog.md#backlog-55) tracks sharing the accurate calculation.
 
 ### 3.3 Terrain composition
 
-The existing draw traversal owns composition. It selects terrain sources in
+The existing draw traversal will own composition. It selects terrain sources in
 style order, handles partial coverage, and decides when a finer child or a
 coarser fallback draws. The elevation store does not reproduce those rules.
 
-The shared transient depth attachment is cleared before each ready rig draws.
-Within that one draw it keeps the upper height where projected triangles
+The shared transient depth attachment will be cleared before each ready rig
+draws. Within that one draw it keeps the upper height where projected triangles
 overlap. This matters for mesh data with overhangs; DEM-derived meshes normally
 have one height at each XY. The depth test orders triangles from one rig only.
 Across child reduction, fallback rigs, and terrain sources, the traversal's
@@ -243,13 +243,13 @@ does not replace established values.
 
 ### 4.1 Logical layout
 
-The store follows the reference frame's tile hierarchy at and below each
+The store will follow the reference frame's tile hierarchy at and below each
 reference-frame node root. It does not create units for global traversal tiles
-above those roots, because one such tile can span nodes with different
-projected SRSs. Each resident tile in that range has one height-field unit.
-Tile IDs are unique within a reference frame, so a tile ID `[lod, x, y]` is
-the complete unit key. The key packs the ID into one double, so units stop
-at LOD 24, the deepest level it holds distinct.
+above those roots, because one such tile can span nodes with different projected
+SRSs. Each resident tile in that range has one height-field unit. Tile IDs are
+unique within a reference frame, so a tile ID `[lod, x, y]` is the complete unit
+key. The key packs the ID into one double, so units stop at LOD 24, the deepest
+level it holds distinct.
 
 A unit is a 256 by 256 grid. Its samples lie on the tile boundary:
 
@@ -259,19 +259,20 @@ sample(i, j) = [ll.x + i * width / 255,
 ```
 
 where `i` and `j` range from zero through 255. Adjacent units duplicate their
-shared edge. A lookup is therefore bilinear within one unit, including the
-strip next to any edge; it never needs a neighbouring unit or a seam rule.
-The elevation raster draw expands tile geometry by half a texel so the fill
-rule reaches the boundary texels and the stored grid includes both endpoints.
+shared edge. A lookup is therefore bilinear within one unit, including the strip
+next to any edge; it never needs a neighbouring unit or a seam rule. The
+elevation raster draw expands tile geometry by half a texel so the fill rule
+reaches the boundary texels and the stored grid includes both endpoints.
 
-Different LODs may cover different regions. Fine units from an earlier view
-may remain until eviction, but are not refreshed off camera. Coarser units
-span broader areas, and the root unit of every reference-frame node remains
-resident after it first obtains coverage. Reduction stops at that root.
+Different LODs may cover different regions. Fine units from an earlier view may
+remain until eviction, and are refreshed when view or probe descent reaches them
+again. Coarser units span broader areas, and the root unit of every
+reference-frame node remains resident after it first obtains coverage. Reduction
+stops at that root.
 
 ### 4.2 Texture format
 
-Each unit owns one 256 by 256 `R16UI` texture. A sample is the height
+Each unit will own one 256 by 256 `R16UI` texture. A sample is the height
 quantized linearly over the reference frame's declared height range
 `[minimum, maximum]`:
 
@@ -284,32 +285,32 @@ validity is part of the stored value. The range is the same one the depth
 ordering of section 3.3 uses, and a height outside it is already omitted from
 the draw, so every stored height lies within the quantization domain.
 
-The quantization step is the range divided by 65534. For the reference
-frames in the registry it lies between 0.11 m (`[-500, 7000]`) and 0.37 m
-(`[500, 25000]`), below the float32 reconstruction noise of section 3.2.
-A frame declaring a range wider than about 65 km would store heights at
-steps coarser than one metre; none does. For comparison, the
-[navtile encoder][vts-navtile-encoding] stores eight-bit samples quantized
-over the tile's own height range; a unit has twice that sample depth.
+The quantization step is the range divided by 65534. For the reference frames in
+the registry it lies between 0.11 m (`[-500, 7000]`) and 0.37 m (`[500,
+25000]`), below the float32 reconstruction noise of section 3.2. A frame
+declaring a range wider than about 65 km would store heights at steps coarser
+than one metre; none does. For comparison, the [navtile
+encoder][vts-navtile-encoding] stores eight-bit samples quantized over the
+tile's own height range; a unit has twice that sample depth.
 
 The grid has 256 samples per tile and 255 sample intervals between duplicated
-tile-boundary edges. Using 257 samples would provide 256 intervals, but a
-257 by 257 texture loses the predictable power-of-two layout and 1024-byte
-row. The store reports nominal gsd from the tile span divided by 256; the
-boundary-sampled texture layout is a storage detail.
+tile-boundary edges. Using 257 samples would provide 256 intervals, but a 257 by
+257 texture loses the predictable power-of-two layout and 1024-byte row. Unit
+gsd is nominal tile span divided by 256; geographic sample sets convert it to
+ground metres (section 5.2). The boundary-sampled texture layout is a storage
+detail.
 
 The texture uses nearest filtering. Lookup and reduction shaders decode four
-samples and perform bilinear filtering explicitly. `R16UI` is
-color-renderable in core WebGL2, so this keeps the store on the WebGL2
-baseline. Rendering to `R32F` or `R16F` would require
-`EXT_color_buffer_float` or `EXT_color_buffer_half_float`, and linear
-filtering would also depend on float filtering support. Four decoded reads
-happen only during elevation lookup and reduction, not in the color render
-loop, so the optional extensions do not justify a second format or a fallback
-path.
+samples and perform bilinear filtering explicitly. `R16UI` is color-renderable
+in core WebGL2, so this keeps the store on the WebGL2 baseline. Rendering to
+`R32F` or `R16F` would require `EXT_color_buffer_float` or
+`EXT_color_buffer_half_float`, and linear filtering would also depend on float
+filtering support. Four decoded reads happen only during elevation lookup and
+reduction, not in the color render loop, so the optional extensions do not
+justify a second format or a fallback path.
 
-The lookup result rows (section 7) are decoded heights, not unit samples.
-They use the existing [`DepthUint` texture](../../src/renderer/gpu/texture.ts)
+The lookup result rows (section 7) are decoded heights, not unit samples. They
+use the existing [`DepthUint` texture](../../src/renderer/gpu/texture.ts)
 format: a float32 bit pattern as four bytes of an `RGBA8UI` attachment, read
 back on the CPU as the
 [depth hitmap](../../src/renderer/shaders/tile-depth.frag.glsl) is.
@@ -322,16 +323,16 @@ One unit occupies:
 
 ### 4.3 Complete unit replacement
 
-An update builds a shared replacement texture and publishes it only after the
-whole reference-frame tile has been processed. The replacement is cleared to
-the invalid value once. It is not cleared between terrain sources.
+An update will build a shared replacement texture and publish it only after the
+whole reference-frame tile has been processed. The replacement is cleared to the
+invalid value once. It is not cleared between terrain sources.
 
-During traversal backtracking, the elevation sink first reduces published
-child units and then draws the current node's selected fallbacks into
-uncovered samples. All terrain sources selected at the node draw into the
-same replacement in traversal order. The unit is committed after the node has
-completed. A query therefore sees either the old complete unit or the new
-complete unit, never an intermediate source.
+During traversal backtracking, the elevation sink first reduces published child
+units and then draws the current node's selected fallbacks into uncovered
+samples. All terrain sources selected at the node draw into the same replacement
+in traversal order. The unit is committed after the node has completed. A query
+therefore sees either the old complete unit or the new complete unit, never an
+intermediate source.
 
 Commit copies the replacement into the resident unit after all replacement
 commands have been queued, and stamps that unit with the next build generation.
@@ -345,25 +346,25 @@ sample `[2i, 2j]` and applies the separable weights `[1, 2, 1] / 4` in each
 dimension. At the outer boundary, coordinates are clamped to the boundary
 sample. Invalid samples carry no weight and the remaining weights are
 renormalized; an all-invalid neighbourhood produces an invalid parent sample.
-The reduction shader binds the four child textures and routes each of the
-nine reads to a child containing that sample, so it does not materialize
-the 511 by 511 grid. A sample on a shared edge is read from the east or
-south neighbour, or from the west or north one when that is absent or
-invalid there.
+The reduction shader binds the four child textures and routes each of the nine
+reads to a child containing that sample, so it does not materialize the 511 by
+511 grid. A sample on a shared edge is read from the east or south neighbour, or
+from the west or north one when that is absent or invalid there.
 
-Reduction continues through every ancestor up to the reference-frame node
-root. This supplies all coarser gsds even when fallback cadence skipped direct
-rendering at an intermediate LOD. Every visited unit is rebuilt; skipping an
-unchanged input set is deferred until a measurement justifies retaining and
-comparing contributor state.
+Reduction continues through every ancestor up to the reference-frame node root.
+This supplies coarser gsds without a direct rig draw at every intermediate LOD.
+A unit retains its contributing rig identities and child generations. An
+unchanged contributor set and watertightness retain the published unit and its
+generation; rasterization and reduction into the replacement still run. Only
+changed content is copied and published.
 
 
 ## 5. Lookup API
 
 ### 5.1 Obtaining / updating elevation samples
 
-`ElevationStore` is internal and owned by `Map`. Its update operation updates a
-reusable sample set:
+`ElevationStore` will be internal and owned by `Map`. Its update operation will
+update a reusable sample set:
 
 ```ts
 updateTerrainSamples(
@@ -373,33 +374,35 @@ updateTerrainSamples(
 
 The promise resolves to `true` when at least one sample changed.
 
-The common sample-set fields live on one base class. The internal sample-set
-type is the discriminated union of its two variants:
+The common sample-set fields will live on one base class. The internal
+sample-set type is the discriminated union of its two variants:
 
 ```ts
 namespace ElevationStore {
     export type Position = readonly [number, number];
 
-    export abstract class SampleSetBase<Positions> {
-        sampleHeight?: Float32Array;
-        sampleGsd?: Float32Array;
-        settled: boolean;
+    export abstract class SampleSetBase<Probes> {
+        readonly sampleHeight: Float32Array;
+        readonly sampleGsd: Float32Array;
+        settled = false;
+        generation = 0;
 
         protected constructor(
-            readonly positions: Positions,
+            readonly probes: Probes,
             public desiredGsd: number,
-        ) {}
+            count: number,
+        ) {
+            this.sampleHeight = new Float32Array(count).fill(NaN);
+            this.sampleGsd = new Float32Array(count);
+        }
     }
 
     export class GeographicSampleSet extends
             SampleSetBase<readonly Position[]> {
         readonly coordinateSpace?: 'geographic';
 
-        constructor(
-            positions: readonly Position[],
-            desiredGsd: number,
-        ) {
-            super(positions, desiredGsd);
+        constructor(probes: readonly Position[], desiredGsd: number) {
+            super(probes, desiredGsd, probes.length);
         }
     }
 
@@ -408,11 +411,11 @@ namespace ElevationStore {
         readonly coordinateSpace = 'spatial-division';
 
         constructor(
-            positions: Float64Array,
+            probes: Float64Array,
             desiredGsd: number,
             readonly node: MapDivisionNode,
         ) {
-            super(positions, desiredGsd);
+            super(probes, desiredGsd, probes.length / 2);
         }
     }
 
@@ -422,45 +425,36 @@ namespace ElevationStore {
 }
 ```
 
-An absent `coordinateSpace` means geographic. Internal consumers choose the
-spatial-division variant only when one node applies to the complete stable
-position list. This is the preferred variant for large sets because it avoids
-per-position SRS conversion and reference-frame-node search. Tiled vector data
-always uses it. Gate 2 keeps monolithic geodata on the geographic variant;
-partitioning one monolithic set by reference-frame node and submitting its
-parts in spatial division coordinates is a later optimization. `desiredGsd`
-and `actualGsd` are nominal spacings in the answering node's spatial division
-SRS: consumers choose `desiredGsd` in their own gates, and `actualGsd` is the
-nominal gsd of the unit that supplied the height. Geographic positions keep the
-existing tuple representation. Spatial-division positions are interleaved XY
-values in a `Float64Array`, so the worker can transfer one packed buffer without
-cloning coordinate objects.
+An absent `coordinateSpace` means geographic. Geographic probes use the tuple
+representation. Spatial-division probes are interleaved XY in a `Float64Array`
+which the worker transfers as one buffer. Tiled vector jobs use that variant to
+avoid per-probe SRS conversion and reference-frame-node search. Monolithic jobs
+use the geographic variant; node partitioning remains separate work.
 
-`sampleHeight` and `sampleGsd` are absent on the first call; the store creates
-them, one entry per position, and then updates them in place. A `NaN` height
-means no retained covered value for that position. Every gsd is rounded to
-`Float32`, so a stored gsd equals one re-derived on a later scan. `settled` is
-store-written at the end of an update: every sample has a finite height at
-better than twice the requested gsd.
+The constructor allocates `sampleHeight` and `sampleGsd`, one entry per probe.
+The store updates them in place. A `NaN` height means no retained covered value.
+`desiredGsd` and `sampleGsd` are in ground metres for a geographic set and in
+nominal node-SRS units for a spatial-division set (section 5.2). Sample gsds are
+rounded to float32. `settled` is store-written after an update: every sample has
+a height at better than twice the requested gsd. A zero-gsd set never settles.
+The set's `generation` advances when an update changes a height or gsd.
 
-What the store needs to resume a sample's walk lives in a store-private
-reference table keyed by the sample set: the answering tile's key and that
-unit's build generation as the walk's stop bound, and for a geographic set the
-resolved node and node-local coordinate. A spatial-division set already
-supplies the node and coordinate, so it needs neither conversion nor node
-search. The tile at any LOD is derived arithmetically from the local
-coordinate, so no tile path is stored. The table does not retain or pin a
-resident store unit, and the consumer never sees it.
+The store-private reference table retains the answering tile key and unit
+generation. Geographic sets additionally cache each probe's resolved node,
+node-local coordinate, and projection scale factor. Spatial-division sets supply
+the node and coordinate directly. A tile at any LOD is derived from the local
+coordinate, so no tile path is stored. References neither retain nor pin a
+resident unit.
 
-A sample set represents one stable positions array. If those positions change,
-the consumer creates a new sample set. The store keeps the reference table and
-the set's scan state until the consumer disposes the set. While an update is
-queued or running, the store keeps a transient request record so repeated
-calls for the same sample set share the same promise; that record is discarded
-when the update settles or the store is disposed.
+A sample set represents one stable probe list. If those probes change, the
+consumer creates a new sample set. The store keeps the reference table and the
+set's scan state until the consumer disposes the set. While an update is queued
+or running, the store keeps a transient request record so repeated calls for the
+same sample set share the same promise; that record is discarded when the update
+settles or the store is disposed.
 
-For a packed spatial-division set, sample `i` reads XY from positions `2 * i`
-and `2 * i + 1`; its sample count is half the typed-array length.
+For a packed spatial-division set, sample `i` reads XY from probes `2 * i` and
+`2 * i + 1`; its sample count is half the typed-array length.
 
 Clearing or disposing the store resolves pending updates with `false`, so no
 update promise is left unsettled. A consumer that discards its sample set before
@@ -469,8 +463,8 @@ update's writeback rather than writing into a released worker job.
 
 ### 5.2 gsd selection
 
-The tile hierarchy is defined in the projected SRS of its reference-frame
-node. A unit's gsd at LOD `lod` is:
+The tile hierarchy is defined in the projected SRS of its reference-frame node.
+A unit's gsd at LOD `lod` is:
 
 ```text
 extentWidth = node.extents.ur[0] - node.extents.ll[0]
@@ -480,63 +474,68 @@ rootGsd = sqrt(extentWidth * extentHeight) / 256
 gsd(lod) = rootGsd / 2^(lod - rootLod)
 ```
 
-gsd is nominal, in the reference-frame node's spatial division SRS.
-Physical-metre conversion is reference-frame support for diagnostics or
-application APIs, not store selection policy.
+Unit gsd is nominal, in the reference-frame node's spatial division SRS.
+Spatial-division sample sets request and read that unit directly. Geographic
+sets request and read ground metres. At each geographic probe the store converts
+the requested metre gsd to node units using the projection scale factor, and
+divides the answering unit's gsd by that factor before writeback:
+
+```text
+nominalDesiredGsd = desiredGsd * scaleFactor
+sampleGsd = nominalActualGsd / scaleFactor
+```
+
+`MapDivisionNode.scaleFactor()` supplies node units per ground metre, using the
+geometric mean over the two axes. Its lazily built scale grid spans the node
+extents; the store caches the interpolated factor with each resolved geographic
+probe. The conversion is shared by lookup and probe population so both choose
+the same target LOD.
+
 
 ### 5.3 Sample protocol
 
-A sample set is caller-owned retained storage for one stable position list.
-The caller submits the same sample set while that list, coordinate space, node,
-and requested gsd remain valid. The store updates the sample arrays in place
-and keeps only the per-set reference table and scan state described in
-section 5.1.
+A set retains one stable probe list and its latest answers. Internal vector jobs
+own their sets and request updates while draw traversal reaches their views.
+Applications and the camera will register sets with `Map`, which requests
+updates for every registered set each tick, outside the dirty-frame gate.
+Registration copies the probe tuples. Releasing a set stops updates and cancels
+pending writeback; its arrays keep their last values.
 
-Consumers request updates only when they need the samples:
+Ownership and requested resolution will be:
 
-- tiled geodata updates while its view is prepared for the current frame;
-- monolithic geodata updates while its view is reached by the current frame;
-- current map position and pan following update from `Map` for the current
-  requested XY; and
-- waypoints update when their owner asks for a fresh terrain height.
+- tiled vector jobs: a `MapGeodata` owns a spatial-division set, activated by
+  its `MapGeodataView`, at the tile's nominal side divided by `displaySize`;
+- monolithic vector jobs: a `MapGeodata` owns a geographic set, activated by
+  its `MapGeodataView`, targeting the highest rendered terrain LOD;
+- camera: `MapCamera` owns registered geographic sets for nine probes from
+  center to eye footprint, at `viewExtent / mapNavSamplesPerViewExtent`
+  metres (four samples per view extent by default);
+- waypoint owners: registered geographic sets at zero gsd; and
+- area measurement and the terrain radar: registered geographic sets released
+  by their owners when superseded or no longer needed.
 
-Sample-set ownership follows the same boundary:
+The camera's coarse request is deliberate: a pan follows average relief rather
+than every bump. Camera sets remain registered until a newer set has an answer;
+the camera retains its accepted heights independently (sections 10.4 and 10.5).
+Registered sets contribute to probe descent. Internal vector-job sets do not.
 
-- a tiled `MapGeodata` owns the main-thread registration for the worker's
-  spatial-division sample set; its `MapGeodataView` decides when it is active;
-- a monolithic `MapGeodata` owns the main-thread registration for the worker's
-  geographic sample set; its `MapGeodataView` decides when it is active;
-- current map position and pan following use one-position sample sets owned by
-  `Map`; changing the requested XY replaces the sample set, while the last
-  accepted terrain height is retained separately until the new set answers; and
-- waypoint owners keep one sample set for the waypoint positions they manage.
+Monolithic geographic onboarding resolves nodes and converts coordinates once on
+the main thread, caching the result. Monolithic layers are intended to carry few
+coordinates; a layer large enough for onboarding to stall a frame needs the
+separate spatial-division partitioning work.
 
-For retained sample-set consumers, the requested gsd is:
+#### Implemented state
 
-- tiled geodata: rendered geodata tile nominal side divided by `displaySize`;
-- monolithic geodata: the nominal gsd of the highest terrain LOD rendered in
-  the current frame;
-- waypoints: zero;
-- current map position and pan following: the existing float/fix conversion
-  rule. `MapMeasure.getOptimalHeightLod()` computes the target LOD:
-
-  ```text
-  log2(mapNavSamplesPerViewExtent * nodeExtent / viewExtent) - 8 + node.id[0]
-  ```
-
-  The store request uses that LOD's nominal gsd.
-
-Monolithic geodata stays on the geographic variant, so the store resolves each
-of its positions to a reference-frame node and SRS-converts it on the main
-thread once, caching the result in the set's reference table. This is bounded
-because a
-monolithic layer carries few coordinates by design. A layer large enough for
-that one-time resolution to stall a frame must move to the spatial-division
-partition, which is out of scope here.
+Registered sets and view-driven vector sets are implemented.
+`Map.geodataHeightcodingGsd()` still returns nominal node-SRS gsd on the
+monolithic path, while `GeographicSampleSet` accepts metres. That caller has not
+adopted section 5.2's unit contract. The resulting request receives an
+additional projection-scale conversion and does not preserve the intended
+highest-rendered-LOD target where the factor is not one.
 
 ### 5.4 Query execution
 
-`updateTerrainSamples()` scans the sample set and builds a temporary batch of
+`updateTerrainSamples()` will scan the sample set and build a temporary batch of
 samples that can change. A retained sample's reference describes its previous
 answer, not the request, so it remains valid when `desiredGsd` changes. For a
 geographic sample whose position is not yet resolved, the store first resolves
@@ -546,19 +545,19 @@ XY value.
 
 A consumer may call every frame, but need not. The store skips a set checked
 more recently than `mapElevationStoreSampleIntervalMs`, whose default matches
-the elevation-pass interval, and resolves `false` without reading the store.
-The elevation pass can publish a unit while the map has stopped drawing,
-though, and the map draws only while something marks it dirty. The store
-therefore stamps each set's scan with a store-wide published-unit generation
-and, when it turns a caller away while that generation has since advanced,
-marks the map dirty. It also marks the map dirty whenever it publishes a unit.
-A map that stopped before the store answered keeps drawing until the caller's
-next post-interval scan reads the answer it missed. A scan then uses each
-retained answer and unit generation to build only the GPU work which can
-change that sample.
+the elevation-pass interval, and resolves `false` without reading the store. The
+elevation pass can publish a unit while the map has stopped drawing, though, and
+the map draws only while something marks it dirty. The store therefore stamps
+each set's scan with a store-wide published-unit generation and, when it turns a
+caller away while that generation has since advanced, marks the map dirty. It
+also marks the map dirty whenever it publishes a unit. A map that stopped before
+the store answered keeps drawing until the caller's next post-interval scan
+reads the answer it missed. A scan then uses each retained answer and unit
+generation to build only the GPU work which can change that sample.
 
-For each sample, the store calculates its ideal LOD from the gsd formula in
-section 5.2:
+For each sample, the store calculates its ideal LOD from the nominal gsd formula
+in section 5.2. In the following expression `desiredGsd` is in node units, after
+conversion for a geographic probe:
 
 ```text
 idealLod = desiredGsd === 0
@@ -568,8 +567,8 @@ idealLod = desiredGsd === 0
 
 For a positive gsd no greater than `rootGsd`, `idealLod` identifies the finest
 unit whose nominal gsd is at least `desiredGsd`. A coarser request clamps to
-the node root. At zero, the ideal LOD is unbounded. The store tracks the
-deepest LOD it holds and calculates:
+the node root. At zero, the ideal LOD is unbounded. The store tracks the deepest
+LOD it holds and calculates:
 
 ```text
 startLod = min(idealLod, deepestLod)
@@ -579,18 +578,16 @@ startLod = min(idealLod, deepestLod)
 
 The store walks from `startLod` towards the node root in fine-to-coarse order.
 Each resident unit carries a build generation stamped at commit (section 4.3),
-and the reference table records the answering unit's generation. When the
-walk reaches the
-retained answering tile it stops there, but re-reads that tile when a resident
-unit's generation differs from the retained one, because a later timed pass
-rebuilds the same tile ID and stamps a new generation (sections 4.3 and 6.5)
-as finer rigs contribute. An unchanged generation — the empty
-walk when the retained tile is also the start tile — accepts the retained sample
-without GPU work. If the retained tile is not encountered, the walk includes the
-node root. The store records each resident unit encountered in fine-to-coarse
-order. A watertight resident unit also ends the walk: it has no uncovered
-sample, so no coarser unit can contribute. If none is resident, the sample is
-unchanged.
+and the reference table records the answering unit's generation. When the walk
+reaches the retained answering tile it stops there, but re-reads that tile when
+a resident unit's generation differs from the retained one, because a later
+timed pass rebuilds the same tile ID and stamps a new generation (sections 4.3
+and 6.5) as finer rigs contribute. An unchanged generation — the empty walk when
+the retained tile is also the start tile — accepts the retained sample without
+GPU work. If the retained tile is not encountered, the walk includes the node
+root. The store records each resident unit encountered in fine-to-coarse order.
+A watertight resident unit also ends the walk: it has no uncovered sample, so no
+coarser unit can contribute. If none is resident, the sample is unchanged.
 
 When `desiredGsd` grows — a consumer zooming out — `startLod` can fall below the
 retained tile, so the walk does not encounter it and re-answers from a coarser
@@ -603,142 +600,188 @@ bilinearly reads the four neighbouring stored heights and discards when any
 non-zero-weight neighbour is invalid. Depth keeps the first covered answer in
 fine-to-coarse order. A miss leaves the retained sample unchanged.
 
+Sample preparation is bounded to 256-probe chunks and eight milliseconds per
+tick. A scan shares node figures and tile ladders among its probes; it does not
+retain those ladders between scans.
+
 Readback is asynchronous. Chunks are no wider than the device limit and reuse
 the result target; each has a transient pixel-pack buffer. `Map.update()` polls
 fences outside the dirty-frame draw gate, so lookup completion does not depend
-on rendering a color frame. When a chunk completes, answered samples are
-updated in place in `sampleHeight` and `sampleGsd`, and the reference table
-takes the answering unit and generation. Repeating an update for a sample set
-already queued or running returns the same promise.
+on rendering a color frame. When a chunk completes, answered samples are updated
+in place in `sampleHeight` and `sampleGsd`, and the reference table takes the
+answering unit and generation. Repeating an update for a sample set already
+queued or running returns the same promise.
 
-### 5.5 Public sample sets
 
-The waypoint demo is outside `Map`, so `Viewer` exposes the same retained
-sample-set operation:
+### 5.5 Public registered samples
+
+`Viewer` will expose registration and release. Applications will read answers
+synchronously from the returned set:
 
 ```ts
-updateTerrainSamples(
-    sampleSet: Viewer.TerrainSampleSet,
-): Promise<boolean>;
+registerTerrainSamples(
+    probes: readonly (readonly [number, number])[],
+    desiredGsd: number,
+): Viewer.TerrainSamples;
+
+releaseTerrainSamples(samples: Viewer.TerrainSamples): void;
 
 namespace Viewer {
-    export type TerrainSampleSet = {
-        positions: readonly (readonly [number, number])[];
-        desiredGsd: number;
-        sampleHeight?: Float32Array;
-        sampleGsd?: Float32Array;
-        settled: boolean;
-    };
+    export type TerrainSamples = Map.TerrainSamples;
 }
 ```
 
-Its positions and heights use section 3.1. The arrays and `settled` are
-store-written: application code reads them and retains the same sample set so
-the next call returns it to the store. The Viewer sample-set type is a public
-type, not an alias of `ElevationStore` or `Map` types. The operation exposes no
-store placement policy or resource lifetime.
+`Map.TerrainSamples` forwards the geographic set owned by `ElevationStore`. It
+exposes copied, fixed `probes`, `desiredGsd`, the retained `sampleHeight` and
+`sampleGsd` arrays, `settled`, and `generation`. Positions and heights use
+section 3.1; both requested and returned gsd are ground metres. The arrays,
+settled flag, and generation are store-written. Moving a probe requires a new
+registration. Applications release a set when they no longer need updates.
 
-The public API is geographic and structural: an absent discriminator selects
-the internal geographic variant, and the spatial-division variant is not
-exposed through `Viewer`.
-
+`Viewer` validates finite probe coordinates and a finite, non-negative gsd at
+registration. Internal sample operations trust their input contracts. The public
+operation exposes neither spatial-division registration nor a promise which
+applications must poll. The map drives updates until release or disposal.
 
 ### 5.6 Geodata worker protocol
 
-The geodata worker owns geodata parsing, source coordinates, authored height
-offsets, delivered legacy heights, coordinate conversion, and render-job
-rebuilding. When a payload requests client heightcoding, it retains the parsed
-state needed for later rebuilds. The main thread owns only the corresponding
-worker job identity, one internal sample set, and its latest store answers.
+The geodata worker will own vector parsing, source coordinates, authored height
+offsets, delivered three-dimensional coordinates, coordinate conversion, and
+render-job rebuilding. It interprets non-heightcoded geodata positions and
+registers them with the main-thread store. The heightcoding protocol operates on
+those positions independently of the delivered tile's encoding.
 
-After parsing a tiled or monolithic payload, the worker decides whether its
-payload and configuration require client heightcoding. If they do, it sends one
-`heightcoding-request` containing the geodata job ID and one coordinate-set
-variant:
+The worker will determine heightcoding from the payload per group:
 
-- tiled: the reference-frame node ID and interleaved spatial-division XY
-  coordinates in a transferred `Float64Array`; or
-- monolithic: geographic positions for a `GeographicSampleSet`.
+- a planar group has no `bbox`; tiled coordinates are de-quantized against the
+  tile extents into spatial-division XY, while monolithic coordinates are
+  navigation-SRS positions used directly by the geographic set;
+- a three-dimensional group with builder `heightcoding` entries uses those
+  source positions and authored above-terrain offsets; a null entry keeps its
+  authored three-dimensional position; and
+- a plain three-dimensional group retains its delivered geometry.
 
-Only a payload which sends this request becomes a retained worker job. A
-payload which does not require client heightcoding follows the existing
-command-scoped worker path and retains no parsed job or main-thread sample set.
+Planar points and lines use the store. Planar polygon triangulation is outside
+this RFC's scope; polygon rings require triangulation before entering the render
+builders. A payload may mix planar and three-dimensional groups.
 
-The worker keeps a registry of retained heightcoding jobs keyed by geodata job
-ID.
+`mapHeightcoding` will be a construction setting with `store` (default) and
+`legacy` values. It controls advertised delivery capabilities, not payload
+interpretation. `store` advertises `heightcoding.client` on `layer.json` so the
+tileserver can supply non-heightcoded geodata tiles. `legacy` requests
+server-heightcoded delivery.
+Either setting processes a received planar group through the store and renders a
+plain three-dimensional group as delivered. The compatibility mapConfig path
+continues to use `freelayer.json`; see [layer-protocol.md](layer-protocol.md).
+
+For a payload with sampled coordinates the worker sends one
+`heightcoding-request` containing its job ID, coordinate-space discriminator,
+and a transferred packed `Float64Array`:
+
+- tiled: the reference-frame node ID and spatial-division XY; or
+- monolithic: geographic XY, unpacked on the main thread into tuples for the
+  geographic sample set.
+
+Only a payload which sends this request becomes a retained worker job. A payload
+which does not require client heightcoding follows the existing command-scoped
+worker path and retains no parsed job or main-thread sample set.
+
+The worker will keep a registry of retained heightcoding jobs keyed by geodata
+job ID.
 
 For tiled data, the main thread supplies the tile's reference-frame node ID,
 extents, and SRS definition with the existing process command. The worker uses
 them to produce spatial-division positions. For monolithic data, the worker
-converts source positions to geographic positions and the elevation store uses
-its existing geographic onboarding. Main-thread geodata code performs no
-coordinate conversion.
+supplies navigation-SRS positions and the store performs geographic onboarding.
+Main-thread geodata code performs no coordinate conversion.
 
-For a retained job, the worker keeps each coordinate's store position and
-latest height in typed arrays, and each group's feature topology and
-properties without coordinate arrays; it rebuilds the geometry from those for
-every publication and drops it again. A tiled transferred array is a packed
-copy for store lookup, not the worker's only coordinate storage. The main
-thread creates the sample-set variant named by the request and retains it
-until the geodata job is released, or, for a tiled job, until its set settles
-at the tile's fixed target gsd (`mapTiledGeodataDisposeOnSettled`), after
-which a later view re-parses the cached payload. No publication uses a
-delivered height; a pending replacement leaves the previous complete
-store-built result visible.
+For a retained job, the worker keeps each coordinate's store position and latest
+height in typed arrays, and each group's feature topology and properties without
+coordinate arrays; it rebuilds the geometry from those for every publication and
+drops it again. A tiled transferred array is a packed copy for store lookup, not
+the worker's only coordinate storage. The main thread creates the sample-set
+variant named by the request and retains it until the geodata job is released,
+or, for a tiled job, until its set settles at the tile's fixed target gsd
+(`mapTiledGeodataDisposeOnSettled`), after which a later view re-parses the
+cached payload. Store-sampled coordinates never fall back to delivered heights.
+Authored three-dimensional coordinates and unsampled groups keep their own
+geometry; a pending replacement leaves the previous complete result visible.
 
-When draw traversal reaches a tiled view, the main thread updates its set at
-the tile-side-over-`displaySize` gsd. When the monolithic view is reached, it
-updates its whole geographic set at the current highest rendered terrain LOD.
-On either path, when answers change, the main thread sends one
+Publication starts on the first update with any answered coordinate. An
+unanswered sampled coordinate takes the height of the nearest answered
+coordinate in its group. A group with no seed is omitted until it receives an
+answer. Later answers replace carried heights. This permits buffered tile
+features and monolithic positions beyond current store coverage to coexist with
+visible sampled geometry without waiting for the whole payload to settle.
+
+During motion, sample updates are held until the view's readiness demand has
+persisted for one second. Initial and stationary views proceed immediately.
+Registration leaves the worker free while it waits for those heights.
+
+When draw traversal reaches a tiled view, the main thread updates its set at the
+tile-side-over-`displaySize` gsd. When the monolithic view is reached, it
+updates its whole geographic set at the current highest rendered terrain LOD. On
+either path, when answers change, the main thread sends one
 `heightcoding-update` with the job ID, a monotonically increasing revision, and
 transferred typed arrays containing changed coordinate indices and heights. The
 first update may contain the complete answer. The worker retains the latest
-heights, ignores an older revision, and performs the incremental or complete
-rebuild required by its existing render-job construction. A monolithic rebuild
-replaces the complete view atomically.
+heights, ignores an older revision, and rebuilds render geometry from its
+retained positions and topology. A monolithic rebuild replaces the complete view
+atomically.
 
 A geodata worker admits at most `mapGeodataMaxPublications` outstanding
 publications, height updates and retained rebuilds alike, the rule legacy
 parsing has through the processor's busy flag. A job claims the slot before it
 scans its set; a refused height send is owed and retried on the set's later
 store answers, a refused rebuild by the view's next draw, and the job does not
-settle while a send is owed. The slot is returned when the output commits or
-the job is released. An output whose view changed while it was in flight is
+settle while a send is owed. The slot is returned when the output commits or the
+job is released. An output whose view changed while it was in flight is
 discarded as it arrives and returns the slot with its last message; the next
-view requests its own rebuild. Releasing a slot redraws the map so a waiting
-job asks again.
+view requests its own rebuild. Releasing a slot redraws the map so a waiting job
+asks again.
 
 `MapGeodata.killGeodata()` sends the release command when its resource-cache
 entry is evicted or the `MapGeodata` is explicitly destroyed. Release deletes
-the worker registry entry, including its retained positions, topology,
-height values, and rebuild state, and disposes the main-thread sample set. A
-transient `MapGeodataView` destruction does neither: a replacement view reuses
-the job by sending `publish-retained`, which regenerates render commands from
-the worker's current geometry. Worker termination releases any entries which
-remain during map or surface teardown. An in-flight store readback or worker
-rebuild checks the job ID and revision before publishing its result.
+the worker registry entry, including its retained positions, topology, height
+values, and rebuild state, and disposes the main-thread sample set. A transient
+`MapGeodataView` destruction does neither: a replacement view reuses the job by
+sending `publish-retained`, which regenerates render commands from the worker's
+retained positions, heights, and topology. Worker termination releases any
+entries which remain during map or surface teardown. An in-flight store readback
+or worker rebuild checks the job ID and revision before publishing its result.
 
 The release command is lifecycle cleanup, not a third heightcoding data path.
 
 There is no main-thread geodata parser, geodata coordinate converter, or
-geometry rebuilder. There is no `SharedArrayBuffer`: the protocol transfers
-one coordinate buffer and later update buffers. Shared memory is considered
-only if measurement shows transfer or duplicate storage to be material.
+geometry rebuilder. There is no `SharedArrayBuffer`: the protocol transfers one
+coordinate buffer and later update buffers. Shared memory is considered only if
+measurement shows transfer or duplicate storage to be material.
+
+#### Implemented state
+
+Requests for non-heightcoded geodata tiles, payload-selected heightcoding,
+seed-based publication, readiness persistence, and bounded publications are
+implemented. Planar polygons are omitted before heightcoding pending
+[backlog #67](backlog.md#backlog-67).
+
+The implementation also accepts Mapbox vector tiles (MVT). This is additional
+functionality, not a requirement of this RFC or its acceptance gates.
 
 
 ## 6. Population and lifecycle
 
 ### 6.1 One traversal, three sinks
 
-Elevation population invokes the existing terrain traversal with an elevation
-sink. The same traversal also receives explicit color and depth sinks.
+Elevation population will invoke the existing terrain traversal with an
+elevation sink. Color and depth passes will use the same traversal with their
+own sinks.
 
-The traversal remains responsible for terrain policy:
+The traversal remains responsible for terrain composition:
 
-- reference-frame node traversal, visibility, and LOD descent;
+- reference-frame node traversal and application of pass descent decisions;
 - terrain-source order and the rule which stops lower-priority sources;
-- natural-leaf and fallback selection, including fallback cadence;
-- whether a readiness check may request a resource;
+- natural-leaf and fallback selection from the pass descent;
+- metanode requests and rig-loading permission from those decisions;
 - child-coverage folding, coverage masks, and watertightness; and
 - the coverage result returned to the parent.
 
@@ -750,32 +793,40 @@ by that policy:
 - the tile draw itself; and
 - output-specific effects such as color credits and draw statistics.
 
-A sink does not decide whether to descend, which terrain source has priority,
-whether a node is watertight, or which fallback LOD is attempted. Moving those
-decisions into a sink would create three traversal implementations in another
-form.
+Each pass will supply a `TerrainDescent` beside its sink. It answers whether a
+tile is culled, whether finer detail is wanted, whether a fallback may fetch,
+and whether an ancestor must cover a culled tile's area. Color and depth use
+`ViewDescent`: selection-camera visibility and screen-space texel fit, with
+structural descent braking and the configured fallback cadence. Elevation uses
+`ProbeDescent`, combining that view policy with registered probes (section
+6.4).
+
+A sink does not decide descent or source priority. The descent changes which
+tiles a pass needs; the common traversal still composes their sources and
+coverage. This preserves one terrain-composition implementation.
 
 ### 6.2 Sink contract
 
-`drawTerrainTraversal()` receives the sink, a pass-wide `doNotLoad` flag, and
-pass-owned traversal state. Rig readiness keeps the existing
-`MapStats.gpuRenderUsed` accounting; the value is reset before terrain reads it
-in a dirty color frame, while auxiliary passes use `doNotLoad`.
+`drawTerrainTraversal()` will receive a pass containing its sink, descent, and
+optional color accounting. The traversal requests metanodes for tiles it
+reaches. Natural leaves may load rigs; a fallback may load when its descent
+permits, or when a front surface needs to cover a watertight-fit stop behind it.
+Other fallback checks use `doNotLoad`. Rig readiness retains the existing
+`MapStats.gpuRenderUsed` accounting.
 
 Color traversal state also supplies its draw generation and node and metatile
 counters. The traversal updates legacy tile and metatile generation fields and
 publishes counters only when that color accounting is present. Depth and
 elevation omit it, so they cannot overwrite the inspector's color-frame state.
 
-GPU cache eviction is suppressed for the duration of the whole traversal,
-for all three sinks. Otherwise a tile can lose its mesh between the moment
-the traversal accepts it for drawing and the draw itself: readiness checks
-go on loading textures, an upload can evict, and what it evicts may be the
-mesh about to be drawn.
+GPU cache eviction will be suppressed for the duration of the whole traversal,
+for all three sinks. Otherwise a tile can lose its mesh between the moment the
+traversal accepts it for drawing and the draw itself: readiness checks go on
+loading textures, an upload can evict, and what it evicts may be the mesh about
+to be drawn.
 
-The pass-wide `doNotLoad` flag is combined with the traversal's existing
-off-cadence no-load rule. The sink contract is an internal structural type. It
-has two required operations and two optional node hooks:
+The sink contract is an internal structural type with two required operations
+and two optional node hooks:
 
 ```ts
 type TerrainTraversalSink = {
@@ -796,23 +847,22 @@ type TerrainTraversalSink = {
 ```
 
 The three concrete sinks are stateful classes which satisfy this type
-structurally. They require no common base class or TypeScript `interface`.
-Each captures its map and camera when constructed and owns its render-target
-selection. These do not need to be repeated in every draw call. `readiness`
-and `options.doNotLoad` are decisions made by the traversal.
+structurally. They require no common base class or TypeScript `interface`. Each
+captures its dependencies when constructed and owns render-target selection.
+`readiness` and `options.doNotLoad` are decisions made by the traversal.
 
-Rig ownership and selection remain in the traversal. It creates or rebuilds
-the current rig under the existing tile lifecycle, asks the sink whether that
-rig is ready, and falls back to the last rig only when the current rig is not
-ready. The last rig is checked at fallback readiness. If neither rig is ready,
-the traversal suppresses lower-priority surfaces at that node. Structural and
-malformed geometry contributes no coverage. After a sink draws the selected
-rig, the traversal applies watertightness or adds that rig's footprint to its
+Rig ownership and selection remain in the traversal. It creates or rebuilds the
+current rig under the existing tile lifecycle, asks the sink whether that rig is
+ready, and falls back to the last rig only when the current rig is not ready.
+The last rig is checked at fallback readiness. If neither rig is ready, the
+traversal suppresses lower-priority surfaces at that node. Structural and
+malformed geometry contributes no coverage. After a sink draws the selected rig,
+the traversal applies watertightness or adds that rig's footprint to its
 coverage mask.
 
 The current-then-last sequence affects fallback and coverage, so it is shared
-traversal policy. The sink supplies only the output-specific readiness test
-used by that sequence.
+traversal policy. The sink supplies only the output-specific readiness test used
+by that sequence.
 
 `beginNode()` runs during backtracking after child recursion and before any
 post-child return or fallback draw. It therefore runs before the all-off-screen
@@ -820,10 +870,9 @@ return, the children-covered return, and the watertight surface-loop return.
 `endNode()` receives whether the completed node has coverage and whether that
 coverage is watertight; it exposes no other traversal state to the sink. Every
 node for which `beginNode()` ran reaches `endNode()` exactly once on each of
-those returns and on the final partial-or-empty path. A node with neither a
-draw nor a published child commits nothing; a node covered by published
-children can commit reduction without a fallback draw. Color and depth omit
-both hooks.
+those returns and on the final partial-or-empty path. A node with neither a draw
+nor a published child commits nothing; a node covered by published children can
+commit reduction without a fallback draw. Color and depth omit both hooks.
 
 The three sinks apply the contract as follows:
 
@@ -833,20 +882,19 @@ The three sinks apply the contract as follows:
 - `DepthTerrainSink` uses mesh-only readiness and
   `TileRenderRig.drawDepth()`. It writes only the depth hitmap and performs no
   color-pass effects.
-- `ElevationTerrainSink` requires the rig to be ready for normal rendering,
-  always checks it with `doNotLoad`, and draws unexaggerated height through
-  external UV. It performs no color-pass effects or loader-priority updates.
+- `ElevationTerrainSink` uses mesh-only readiness and draws unexaggerated
+  height through external UV. Its rig-loading permission comes from the
+  descent. It performs no color-pass effects.
 
 The elevation sink uses the node operations to implement complete unit
 replacement. At `beginNode()`, it clears a replacement once and reduces any
 published child units into their quadrants. Calls to `draw()` then compose the
-selected fallback rigs through the coverage mask supplied by the traversal.
-At `endNode()`, it commits a replacement when `covered` is true and discards
-it otherwise, and records the unit as watertight only when both `watertight`
-and its reduced children are watertight. A watertight unit ends the
-fine-to-coarse lookup walk (section 5.4). Child tile IDs are derived from the
-current tile ID; the sink does not traverse terrain trees or interpret child
-coverage.
+selected fallback rigs through the coverage mask supplied by the traversal. At
+`endNode()`, it commits a replacement when `covered` is true and discards it
+otherwise, and records the unit as watertight only when both `watertight` and
+its reduced children are watertight. A watertight unit ends the fine-to-coarse
+lookup walk (section 5.4). Child tile IDs are derived from the current tile ID;
+the sink does not traverse terrain trees or interpret child coverage.
 
 A rig that fails to draw voids the whole replacement, and the resident unit
 stays until a later pass builds a complete one. A partial replacement would
@@ -857,7 +905,7 @@ target, so each sink restores its own target immediately before drawing.
 
 ### 6.3 Pass entry points
 
-The sink is selected by the caller rather than global state:
+The caller will select the sink through the pass rather than global state:
 
 ```text
 color frame:
@@ -870,77 +918,86 @@ elevation update:
     elevation setup -> terrain traversal(elevation sink)
 ```
 
-The depth and elevation paths do not call the complete `Map.draw()` method.
+The depth and elevation paths will not call the complete `Map.draw()` method.
 They initialize only the camera, renderer state, and target required by their
-pass. Geodata, atmosphere, labels, credits, and overlays are reached only by
-the color-frame entry point. This replaces the channel checks which currently
-protect those operations during the depth pass; those outer operations do not
-become terrain-sink responsibilities.
+pass. Geodata, atmosphere, labels, credits, and overlays are reached only by the
+color-frame entry point. Those outer operations remain outside the terrain
+sinks.
 
-### 6.4 Timing and resource demand
 
-The store is always present after the reference frame is ready. There is no
-enable setting.
+### 6.4 Timing, probes, and resource demand
 
-`mapElevationStoreUpdateIntervalMs` is a `runtime` setting defaulting to
-1000 ms. It is the minimum time between elevation-pass starts and accepts a
-non-negative value; zero makes every animation frame eligible. A runtime
-change applies to the next eligibility check. A pass is admitted only when a
-consumer has requested a sample-set update since the previous pass and the
-interval has elapsed; the store is otherwise dormant and runs no pass. An
-admitted pass runs from the current camera state whether or not a color frame
-was drawn since the previous pass. It uses the traversal's existing no-load
-path for metanodes and `TileRenderRig.isReady(..., { doNotLoad: true })` for
-render rigs. A resource which is not ready for normal rendering contributes
-nothing at that interval and is reconsidered later.
+The store will be present after the reference frame is ready. There is no enable
+setting. `Map` will refresh registered sets and advance preparation and readback
+each tick, outside the dirty-frame draw gate. Vector jobs request their own
+updates opportunistically while their views need them.
 
-A sample-update request arms the next pass but does not accelerate it: the
-interval still bounds when the pass starts. The first request against an empty
-store arms a pass without scanning, since there is nothing yet to read; the
-consumer's next request after the pass publishes a unit enters the normal
-per-set scan interval. Consumers request sample updates opportunistically
-while they need them. A later elevation pass may make a better answer
-available. Tiled geodata requests an update only when its normal draw
-traversal reaches the corresponding view. Registration alone does not make a
-sample set active.
+`mapElevationStoreUpdateIntervalMs` is a runtime setting, default 1000 ms,
+bounding elevation-pass starts. Zero makes every animation frame eligible. A
+pass requires sample-update demand since the previous pass and a non-empty
+terrain source list; without demand the store is dormant. A request against an
+empty store arms a pass without scanning. A request does not bypass the pass
+interval or the per-set scan interval. A runtime change applies at the next
+eligibility check. An admitted pass uses the selection camera whether or not a
+color frame was drawn.
 
-The elevation pass never marks a resource used in a way that changes loader
-priority, and never creates a terrain request. It may allocate store textures
-and submit raster or reduction draws.
+Registered sets will extend population through `ProbeDescent`. For each probe,
+the store resolves its requested LOD by the lookup rule, clamped to LOD 24; zero
+gsd asks for that deepest representable LOD. It records whether each containing
+tile is finer, coarser, or exactly at the requested LOD. Multiple probes can
+give a tile several kinds of interest.
 
-The no-load metanode check intentionally does not assign `tile.surface`.
-Elevation can therefore draw only a tile which the normal color traversal has
-already classified, although it need not wait for that traversal to draw the
-ready rig. This keeps the auxiliary pass from creating terrain ownership or
-demand as a side effect.
+- A tile at or above a probe's requested LOD is not culled, even off screen.
+- A tile descends if a probe needs finer detail or the view sees it and needs
+  finer detail. A watertight coarse tile cannot stop requested probe descent.
+- At a probe's requested LOD the tile may fetch its mesh, as a natural leaf or
+  a fallback. Other fallback draws do not proactively fetch for elevation;
+  coarser units come from reduction.
+- When a finer tile is culled but contains a probe requesting a coarser tile,
+  its area remains a gap which that ancestor must cover. Off-screen status
+  cannot falsely satisfy that ancestor's coverage.
+
+The traversal uses the normal metanode and rig loading machinery. Elevation
+readiness requires only the mesh and can therefore precede color readiness.
+`mapElevationStoreFallbackDraws` is a runtime setting, default true. It allows
+resident, non-fetching fallback meshes to supply interim heights while finer
+tiles load. With it off, the elevation sink declines those fallback draws;
+natural leaves and fetching fallbacks remain eligible.
+
+Internal vector sets do not contribute probe interest. Their demand arms
+population of the current view, and their lookups add no requests for positions
+beyond that population. Registering off-screen probes deliberately creates
+terrain demand, including potentially deep demand at zero gsd.
 
 ### 6.5 Lifetime
 
-`Map` constructs the store when its reference frame is ready and disposes it
+`Map` will construct the store when its reference frame is ready and dispose it
 before the renderer. Map disposal, replacement of the reference frame, and a
 terrain source-list change clear every unit and pending readback.
 
 Vertical exaggeration, imagery, atmosphere, and lettering do not clear the
-store. Ready terrain resources are immutable; when a different ready rig or a
-new child unit contributes, the next timed pass replaces the affected unit.
+store. Ready terrain resources are immutable; when a different rig or a new
+child generation contributes, the next admitted pass publishes the changed unit.
+Retained geographic resolution metadata and accepted sample values survive a
+source-list reset; pending work is cancelled and unit references are rechecked
+against new build generations.
 
 A geodata job which requests heightcoding owns its internal sample set from the
 worker's registration until normal geodata eviction or destruction. Tiled jobs
 use the spatial-division variant; monolithic jobs use the geographic variant.
-Disposal removes the main-thread registration and releases the worker's
-retained parsed job. Other geodata has neither retained object.
+Disposal removes the main-thread registration and releases the worker's retained
+parsed job. Other geodata has neither retained object.
 
 
 ## 7. Memory and eviction
 
-`mapElevationStoreGPUCache` is a `construction` setting which sets the maximum
-GPU memory owned by the store in MiB for a FullHD canvas at pixel ratio 1 and
-defaults to 96. `Map.cacheBudgets` scales it, like the resource and GPU
-caches, by the canvas area at the resolution the map renders tiles at,
-floored at 24 MiB and capped at `mapCacheScaleMax` times the baseline; the
-store reads the scaled value once when it is built. Fixed replacement and
-lookup resources are reserved from the limit before resident units are
-admitted.
+`mapElevationStoreGPUCache` will be a `construction` setting which sets the
+maximum GPU memory owned by the store in MiB for a FullHD canvas at pixel ratio
+1 and defaults to 96. `Map.cacheBudgets` scales it, like the resource and GPU
+caches, by the canvas area at the resolution the map renders tiles at, floored
+at 24 MiB and capped at `mapCacheScaleMax` times the baseline; the store reads
+the scaled value once when it is built. Fixed replacement and lookup resources
+are reserved from the limit before resident units are admitted.
 
 With maximum texture width `W`, the reserved allocations are:
 
@@ -962,60 +1019,62 @@ The total logical reservation is:
 393216 + 40 * W bytes
 ```
 
-At a common `W = 16384`, that is 1 MiB and leaves room for 760 resident
-units in the 96 MiB default.
+At a common `W = 16384`, that is 1 MiB and leaves room for 760 resident units
+in the 96 MiB default.
 
-Unpinned units use least-recently-used eviction. Building a unit and returning
-a successful lookup both move it to the front of the LRU list. The least
-recently built or queried leaf unit is removed first. A parent remains while
-it has a resident child. Reference-frame node root units are pinned after they
-obtain coverage, so every visited node retains its coarsest available field.
+Unpinned units will use least-recently-used eviction. Building a unit and
+returning a successful lookup both move it to the front of the LRU list. The
+least recently built or queried leaf unit is removed first. A parent remains
+while it has a resident child. Reference-frame node root units are pinned after
+they obtain coverage, so every visited node retains its coarsest available
+field.
 
-When the reference frame is parsed, `Map` calculates a minimum effective
-budget: the fixed allocation and one unit for every reference-frame node root.
-The reference frames documented in
-[reference-frames.md](reference-frames.md) have at most six nodes, so root
-textures reserve at most 0.75 MiB. If the configured value is smaller, the
-store warns once and raises its effective budget without changing the reported
-construction setting. This preserves the coarse-result guarantee without
-failing map creation.
+When the reference frame is parsed, `Map` calculates a minimum effective budget:
+the fixed allocation and one unit for every reference-frame node root. The
+reference frames documented in [reference-frames.md](reference-frames.md) have
+at most six nodes, so root textures reserve at most 0.75 MiB. If the configured
+value is smaller, the store warns once and raises its effective budget without
+changing the reported construction setting. This preserves the coarse-result
+guarantee without failing map creation.
 
 Before allocating a resident unit, the store evicts eligible units until it
-fits. If the pinned roots leave insufficient space, that unit is skipped until
-a later pass. Allocated resources never exceed the effective budget.
+fits. If the pinned roots leave insufficient space, that unit is skipped until a
+later pass. Allocated resources never exceed the effective budget.
 
 Eviction releases only the GPU unit and its metadata. It does not change a
-sample already held by a consumer. The store owns no persistent CPU copy of
-the height fields. In addition to unit textures, the store owns one shared
-256 by 256 replacement texture and depth attachment, one two-row lookup color
-and depth target, one transient pixel-pack buffer, and one point-input buffer.
-The lookup allocations are capped by the device's maximum texture width. Store
-CPU memory consists of unit metadata and transient update records; consumers
-own completed samples.
+sample already held by a consumer. The store owns no persistent CPU copy of the
+height fields. In addition to unit textures, the store owns one shared 256 by
+256 replacement texture and depth attachment, one two-row lookup color and depth
+target, one transient pixel-pack buffer, and one point-input buffer. The lookup
+allocations are capped by the device's maximum texture width. Store CPU memory
+consists of unit and contributor metadata, weakly held per-set resolution and
+scan state, and transient update records. `Map` retains registered sets until
+release; consumers retain completed samples.
 
 
 ## 8. Future node height ranges
 
-Node minimum and maximum heights are not implemented. Until they exist, a
-vector traversal can use the reference frame's global height range for every
-node. This weakens culling but does not reject valid geometry. Another option is
-too reuse terrain traversal for vector traversal (abstracting metanode
-operations away from the traversal itself, the same we did with sinks). Both
-is out of scope of this effort.
+Node height ranges are outside this RFC's scope. The store representation will
+support reducing each tile's finite samples to a minimum and maximum and caching
+that pair on the CPU under the same tile ID. Missing pairs fall back to the
+reference frame's global range, weakening culling without rejecting valid
+geometry. The pair describes the canonical store field, including VHR opening
+when configured; it does not replace terrain-rendering bounds.
 
-The 256 by 256 boundary-sampled units leave a direct later path: reduce the
-finite samples for a tile to a minimum and maximum and cache that pair on the
-CPU under the same tile ID. Missing pairs fall back to the global range. The
-pair describes the canonical store field, including VHR opening when that is
-configured; it does not replace terrain-rendering bounds.
+Reusing terrain traversal for vector selection is another direction, requiring
+metanode operations to be separated from the shared traversal. That change is
+also outside this RFC's scope.
 
+### Implemented state
+
+Node minimum and maximum heights are not implemented.
 
 ## 9. Future VHR morphological opening
 
-Morphological opening is an optional step after a VHR terrain input has been
-rasterized to a staging height field and before that field is composed into
-the store. The input may have been a mesh or a raster source. Opening is not a
-lookup mode and does not apply to ordinary DEM terrain.
+Morphological opening will be an optional step after a VHR terrain input has
+been rasterized to a staging height field and before that field is composed into
+the store. The input can be a mesh or a raster source. Opening is not a lookup
+mode and does not apply to ordinary DEM terrain.
 
 The operation is erosion followed by dilation over valid samples. Only the
 opened field is committed; the unfiltered staging field is released. Coarser
@@ -1023,18 +1082,22 @@ units and future node ranges are derived from the opened field.
 
 The [VTS height-map implementation][vts-heightmap] is the prior art. Its
 separable erosion and dilation ignore invalid neighbours and retain invalid
-centres. The tileset production code converts the configured physical radius
-to pixels before running the operation. A later VHR design should reuse those
-semantics. No opening shader, configuration, or retained raw field is added
-here.
+centres. The tileset production code converts the configured physical radius to
+pixels before running the operation. The VHR extension requires those semantics.
+
+### Implemented state
+
+Opening shaders and configuration are not implemented. The store retains no
+separate raw VHR field.
 
 
 ## 10. Implementation and validation sequence
 
-The foundation, gate 1, and gate 2 are implemented. Gates 3 and 4 remain. Work
-continues through the same application gates, stopping after each one until its
-manual result is accepted. Diagnostics may explain a failure but do not replace
-the application run.
+The foundation will precede four application gates: waypoint placement, vector
+heightcoding, terrain-relative camera altitude, and pan motion. Each gate
+requires manual acceptance before work proceeds to the next. Implementation
+alone does not close a gate or change the RFC status to `Implemented`.
+Diagnostics explain failures but do not replace application validation.
 
 ### 10.1 Foundation: explicit traversal sinks
 
@@ -1046,13 +1109,13 @@ frame.
 
 #### Validation criteria
 
-Run the three canonical public screenshot cases sequentially, exercise depth
-hit testing, and run the matched `complex-terrain` performance capture.
+Run the three canonical public screenshot cases sequentially, exercise depth hit
+testing, and run the matched `complex-terrain` performance capture.
 
-#### Existing work and reworking
+#### Implemented state
 
 The sink extraction, `drawChannel` removal, and explicit pass entry points are
-implemented. The gate-2 ownership change does not alter them.
+implemented and accepted in round 7.
 
 ### 10.2 Gate 1: waypoint
 
@@ -1064,54 +1127,52 @@ sample set. The gate does not heightcode geodata.
 
 #### Validation criteria
 
-The waypoint demo at the Mount Whitney position `[-118.302348, 36.560197]`
-must appear on rendered terrain, retain its last height while an update is
-pending, and follow later store updates without errors. It adds no terrain
-request.
+The waypoint demo at the Mount Whitney position `[-118.302348, 36.560197]` must
+appear on rendered terrain, retain its last height while an update is pending,
+and follow later store updates without errors. Registration creates probe demand
+under section 6.4, including off-screen terrain demand; lookup reads only
+resident units.
 
-#### Existing work and reworking
+#### Implemented state
 
-Elevation population, resident units, nominal-gsd lookup, asynchronous
-readback, LRU eviction, the public retained operation, and waypoint adoption
-are implemented. The public set's absent discriminator is treated as
-geographic; the spatial-division variant is not exposed publicly.
+Elevation population, resident units, lookup, asynchronous readback, LRU
+eviction, registered public sets, and waypoint adoption are implemented. Gate 1
+was accepted in round 7; public registration changes are included in this
+review.
 
 ### 10.3 Gate 2: client geodata heightcoding
 
 #### Objectives
 
-Deliver switchable client-side heightcoding of tiled and monolithic geodata
-through the worker protocol in section 5.6. `mapHeightcoding` remains a
-construction setting with `legacy` and `store` values and defaults to `legacy`.
+Deliver client-side heightcoding of tiled and monolithic vector layers through
+the worker protocol in section 5.6, with negotiated `legacy` and `store`
+delivery modes. `mapHeightcoding` defaults to `store`. Planar payloads and
+builder terrain-relative coordinates use the store; plain three-dimensional
+payloads render as delivered. The setting controls capability negotiation.
 
-`legacy` draws delivered server-heightcoded geometry. `store` draws geometry
-rebuilt by the worker from elevation-store answers. Tiled geodata uses the
-spatial-division sample-set variant. Monolithic geodata uses the geographic
-variant for this gate; converting it to spatial-division sets is a separate
-optimization, not a prerequisite for client heightcoding.
-
-Main-thread geodata code performs no parsing, SRS conversion, or geometry
-rebuild. The worker performs those operations and requests heightcoding once
-for each tiled or monolithic payload which requires it. Store updates remain
-driven by normal draw traversal and add no terrain request.
+Tiled jobs use spatial-division sets; monolithic jobs use geographic sets.
+Main-thread vector code performs no parsing, vector SRS conversion, or geometry
+rebuild. Sample updates follow active draw views without registering their
+coordinates as off-screen probes. The client can request non-heightcoded
+geodata tiles through capability negotiation; vector metatiles remain.
 
 #### Validation criteria
 
 Visual inspection compares `legacy` and `store` separately on tiled and
 monolithic layers through movement, rapid zoom-out, zoom-in, and terrain LOD
-changes. Store geometry must remain attached to rendered terrain, settle after
-movement stops, and retain the previous complete worker result while a
+changes. Store-sampled geometry must remain attached to rendered terrain, settle
+after movement stops, and retain the previous complete worker result while a
 replacement is pending. A view outside the current draw traversal must not
 request a sample update.
 
 At 1920 by 1080, `store` must not reduce matched measured FPS by more than ten
 percent against `legacy` on either the tiled or monolithic path. The gate uses
-the `a-3d-mountain-map` mapConfig with its `geodata-tiles` and `geodata` free
-layers, loaded through the compatibility library. The tiled capture includes
-the rapid zoom-out which failed the prior implementation. The monolithic
-capture includes a zoom which raises the highest rendered terrain LOD. The gate
-fails if either path exceeds the bound or if smooth rendering is obtained by
-leaving height updates or worker rebuilds unsettled.
+the `a-3d-mountain-map` mapConfig with its `vector-tiles` and `vector` free
+layers, loaded through the compatibility library. The tiled capture includes a
+rapid zoom-out through changing terrain LODs. The monolithic capture includes a
+zoom which raises the highest rendered terrain LOD. The gate fails if either
+path exceeds the bound or if smooth rendering is obtained by leaving height
+updates or worker rebuilds unsettled.
 
 A path is settled when, for every active heightcoding job, the worker has
 applied the latest revision the main thread sent and its rebuild queue is
@@ -1124,320 +1185,197 @@ Diagnostics verify that each heightcoded payload sends one coordinate
 registration, tiled requests use spatial-division coordinates, monolithic
 requests use geographic coordinates, later messages contain only changed
 heights, and eviction releases both worker and main-thread state. A payload
-which does not request heightcoding retains neither state. Large coordinate
-sets should use the spatial-division variant when one node applies.
-Spatial-division coordinate sets and height payloads use transferred buffers.
-The main-thread profile must contain no geodata parser, geodata-specific
-coordinate conversion, or geodata geometry rebuild. Diagnostics expose the
-per-job applied revision and worker rebuild-queue depth, so the settled state
-is observed rather than judged visually, and record the `geodata` layer's
-coordinate count so the monolithic acceptance does not rest on a small fixture.
+which does not request heightcoding retains neither state. Large coordinate sets
+should use the spatial-division variant when one node applies. Spatial-division
+coordinate sets and height payloads use transferred buffers. The main-thread
+profile must contain no geodata parser, geodata-specific coordinate conversion,
+or geodata geometry rebuild. Diagnostics expose the per-job applied revision and
+worker rebuild-queue depth, so the settled state is observed rather than judged
+visually, and record the `geodata` layer's coordinate count so the monolithic
+acceptance does not rest on a small fixture.
 
 Gate 2 is accepted only after its temporary heightcoding diagnostics are
-removed. The shipped code contains no `__EHC_INSTRUMENT__` blocks,
+removed. Publication code must contain no `__EHC_INSTRUMENT__` blocks,
 `globalThis.__ehc` counters, heightcoding-shadow reports, or heightcoding log
 messages. The final matched capture runs after this removal.
 
-#### Implementation notes (2026-08-30)
 
-Landed the round-6 worker/main split from section 5.6:
-`GeodataHeightcodingJob` and `WorkerHeightcodingJobs` replace
-`MapGeodataHeightcoder`. The worker owns parsing, coordinate conversion,
-and rebuilding; `MapGeodata` retains only the job and its sample set.
+#### Implemented state
 
-**The first version had two correctness bugs that invalidated the
-gate-2 comparison.** It published delivered geometry before store
-heights arrived, and fell back to delivered heights for any coordinate
-the store had not yet answered — so `store` mode was quietly drawing
-`legacy` geometry, and the performance comparison between the two
-carried no weight. Fixed: the worker uses a sampled coordinate's
-delivered physical position only to derive its 2D store coordinate,
-then discards it; no publication, initial or replacement, ever uses a
-delivered height. A pending replacement may leave the previous
-complete store-built result visible while it waits.
+The worker/main split and the protocol in section 5.6 are implemented. Gate 2
+was accepted in round 7; this review includes the subsequent payload and
+delivery contracts. The monolithic gsd caller's unit mismatch remains recorded
+in section 5.3. Small-budget frame-rate work remains tracked by [backlog
+#66](backlog.md#backlog-66).
 
-It also required a height for every coordinate before the first
-publication. That is unreachable: a payload's coordinates commonly
-reach past the terrain the traversal has drawn, so the store cannot
-answer all of them. Nothing published as a result — a monolithic layer
-never published at all, and tiled tiles at the edge of the view were
-left unpublished, each missing a few coordinates that lay in an adjacent,
-off-screen tile. (A geodata tile carries features beyond its own extent,
-so an edge tile always has some.)
+### 10.4 Gate 3: terrain-relative camera altitude
 
-**Publication now proceeds from the heights the store has.** A
-coordinate without one takes the height of the nearest coordinate in
-its group that has one; that carry needs a seed, so a group with no
-answered coordinate at all has nothing to carry from and is left out
-of the build until the store covers it — one rule, with a boundary.
-Both halves are safe because store coverage always contains the whole
-view (section 2), so an unanswered coordinate is off screen (a skipped
-group is entirely off screen for the same reason — one on-screen
-coordinate would have been answered).
-Each later update sends the heights that have since arrived, so a
-coordinate reaches its measured height as soon as the store covers it;
-delivered heights remain unused on every path. A tile publishes on the
-first sample update that answers anything, at whatever count that
-update delivered.
+#### Design
 
-**Three mechanisms address the remaining motion cost — main-thread
-sample preparation blocking a frame, and work spent on terrain the
-view only passes through:**
+`MapCamera` will own the current center terrain height and the accepted heights
+of nine registered probes from center to eye footprint. It reads their arrays
+synchronously each tick; `Map` drives asynchronous store updates. The request is
+`viewExtent / mapNavSamplesPerViewExtent` ground metres. Geometry changes
+register a replacement probe set. Sets are read oldest first so newer answers
+win, and older sets are released only once a newer one has an answer. Newer
+unanswered sets remain registered. A missing sample keeps its last accepted
+height; a changed center height invalidates geometry and marks the map dirty.
 
-| mechanism | addresses | effect |
-|---|---|---|
-| bounded preparation (`PreparationBudgetMs`/`PreparationChunk`) | one scan blocking a whole frame | eight-millisecond, 256-coordinate-chunk budget per tick, instead of scanning every coordinate in one draw-traversal call |
-| per-scan node/tile-path sharing (`nodeScans`, `tileLadder`) | walking the same per-node figures and tile path once per sample | derives them once per scan instead |
-| readiness persistence (`ReadinessPersistenceMs`) | a fly-by tile's job doing work for terrain the view has already left | holds a sample set's first store update during motion until the same tile has been demanded for one second; a stable or initial view starts immediately |
+The camera's altitude reference is `datum` or `terrain`. The legacy position
+codec maps `fix` and `float` to those references. Switching reference preserves
+the eye position using the accepted center height. Public coordinate conversions
+and hit coordinates will use datum heights; consumers requiring terrain height
+register samples explicitly. See [camera.md](camera.md).
 
-Unit keys pack a tile ID into one double, bounding the store to LOD 24.
-Two other approaches were tried and reverted: a retained tile-ladder
-cache across separate scans (backlog 59) reduced lookup work but did
-not improve frame latency and cost more garbage collection, and a
-two-millisecond round-robin preparation schedule spread the same work
-across more frames without improving responsiveness. The worker is
-free between registration and the eventual height update; the
-height-update publish barrier remains the view's `commitGpuGroups()`,
-so another rebuild cannot start before the previous one's render
-commands are committed.
+#### Acceptance criteria
 
-**Two unrelated defects surfaced and were fixed along the way.** With
-the caches full, the elevation pass could crash: a tile
-draws as soon as the traversal accepts it, but
-the readiness check's own texture uploads afterward could evict the
-mesh of that same tile before the elevation pass rasterized it. The
-color pass had always suppressed eviction for its traversal; depth and
-elevation now do too (section 6.2), and `drawElevation()` reports
-whether it drew, so a declined draw voids the replacement instead of
-publishing a unit with a hole no sample can tell from measured ground.
+Use `simple-terrain`, `complex-terrain`, and `full-terrain` to switch altitude
+references, move the center, and vary view extent. Terrain-relative altitude
+must preserve its authored above-terrain offset while later answers arrive;
+reference changes must preserve the eye. Check requested and returned gsds in
+metres across projection scale changes, including overlapping node extents.
+Observe settlement and retained-height continuity without synchronous readback.
 
-Separately, an elevation pass can publish a unit while the map has
-stopped drawing, and a stopped map never reads the store again. The
-non-interactive demo's route line, drawn on three loads in sixteen, was
-one symptom. The store now wakes a stopped map whenever it publishes a
-unit or turns away a caller whose published-unit generation is stale
-(section 5.4).
+Acceptance compares camera altitude against store samples and public rendered
+terrain, at the camera's deliberately coarse requested resolution. The operation
+must issue no navigation-tile requests.
 
-**A third defect put every coarse answer kilometres below the terrain.**
-The raster fragment shader interpolated the vertex positions across a
-triangle and took the geodetic height of the interpolated point. That
-point lies on the triangle's chord, and a coarse mesh chords far under
-the ellipsoid: the demo's first Prague reading, from tile 3-2-1 of the
-`pseudomerc` node — 1128 faces across 90 degrees of longitude — was
--3586 m where the terrain is about 250 m. The shader now takes the
-height at the vertices, where section 3.2 puts the conversion, and
-interpolates it. That reading became 436 m, then 348 m as finer units
-arrived. Fine LODs are unaffected, their chords being millimetres under
-the surface.
+#### Implemented state
 
-**Where this leaves gate 2.** The worker/main split matches the
-objectives above: the worker owns parsing, coordinate conversion, and
-rebuilding, and the main thread performs none of it. The coverage
-argument above supports the publication rule; the
-motion-cost mechanisms and the fixed defects address the rest of the
-validation criteria — that store geometry stays attached to rendered
-terrain, settles after motion stops, and never loses the previous
-complete result while a replacement is pending. The FPS bound itself
-needs a measured store-versus-legacy comparison, which this document
-does not record.
-
-#### Addendum — 2026-09-09 — bounded publications
-
-Section 5's protocol lets every retained job republish independently:
-`heightcoding-update` and `publish-retained` bypass the `busy` gate that
-serializes legacy parses, so the number of full-tile command buffers in
-flight between the worker and the main thread was bounded only by the
-number of tiles a traversal touched. When the GPU cache is small for
-the view, evicted views republish from their retained jobs faster than
-the main thread's per-frame budget drains them, and the queue grows
-without bound.
-
-A geodata worker now admits at most `mapGeodataMaxPublications`
-(default 1, legacy's rule) outstanding store publications. `GeodataHeightcodingJob`
-claims a slot on `MapGeodataProcessor` before sending either message,
-before it even scans the sample set for changed heights, and sends
-nothing when refused. A refused height send is owed: the job retries it
-on each of the set's later store answers, changed or not, until a slot
-is free, and does not settle while a send is owed. A refused rebuild is
-retried by the view's next `isReady`, the same retry a legacy tile makes
-while `busy` is set. Releasing a slot marks the map dirty, so the redraw
-that follows a commit is what lets a waiting job ask again.
-
-
-#### Addendum — 2026-09-09 — store budget scaled with the canvas
-
-`mapElevationStoreGPUCache` is now the budget for a FullHD canvas at
-pixel ratio 1. The store takes its budget from `Map.cacheBudgets`, which
-scales the configured value by the canvas area at the resolution the
-map renders tiles at, with a 48 MiB floor and the `mapCacheScaleMax`
-ceiling, and then applies the reference-frame minimum it already
-applied. The value is read once when the store is built; a later resize
-changes the two resource caches but not the store's budget.
-The slot is returned when the output commits, and when it can no longer
-commit because the job's view changed or the job was disposed. Gates and
-the protocol messages are unchanged; the worker needs no change, since
-every sent update carries a finite height and every rebuild follows a
-committed publication, so each admitted request produces exactly one
-publication.
-
-
-#### Addendum — 2026-09-10 — an orphaned output keeps its slot
-
-`GeodataHeightcodingJob` returned the publication slot as soon as a view
-detached or another attached, although the worker had already queued the
-output. The replacement view could then take the freed slot for its own
-rebuild while the queued output was routed to it as well, so two outputs
-were in flight against one slot and the view committed one it had not
-asked for. An output in flight now keeps its slot until its `ready`
-message arrives; it is discarded on the way, and the worker's geometry
-stays available to the next view's rebuild. The `revision` field of
-`publish-retained`, which the worker never read, is gone.
-
-### 10.4 Gate 3: floating map positions
-
-#### Objectives
-
-Move the current map-position terrain sample from
-`MapMeasure.getSurfaceHeight()` to the elevation store. `Map` owns a
-one-position sample set for the requested XY and retains the last accepted
-terrain height separately. Changing XY replaces the set but not that height.
-The requested gsd follows the float/fix conversion rule in section 5.3.
-
-`MapCamera` and current-position fixed/float conversion read the retained
-height synchronously. `Map` requests updates for the current set as needed;
-repeated calls for that set share its promise. A completion is applied only if
-its set is still current. A changed sample marks the map dirty. This preserves
-a continuous render loop without synchronous GPU reads.
-
-#### Validation criteria
-
-Test conversions are run using several 2D positions (Whitney / Prague) using the baseline MapMeasure.getSurfaceHeight() and using the new implementation, path to settlement is measured and compared with respect to settlement time
-and final value. The differences in final settled value should not exceed 5%.
-
-The manual run uses `simple-terrain`, `complex-terrain`, and `full-terrain`.
-The reviewer changes fixed and floating height modes, changes view extent. The displayed position must keep the authored above-terrain offset, settle to finer terrain without a camera discontinuity, and issue no navigation-tile request for the migrated operation.
-
-#### Existing work and reworking
-
-The store, the sample-set variants and the settle flag exist and are in use
-by gate 2. Current-position migration has not started.
+Camera terrain sampling and datum-only coordinate conversions are implemented.
+Gate 3 awaits acceptance in this review. The navigation-tile comparison path is
+removed; acceptance uses store samples and rendered terrain.
 
 ### 10.5 Gate 4: pan motion
 
-#### Objectives
+#### Design
 
-Pan is the current position moving, so it already uses gate 3's retained
-height: the camera renders from the last height received and refreshes it
-with asynchronous store lookups.
+Pan will switch the camera to the terrain altitude reference and move its
+center. It will inherit gate 3's accepted heights and registration lifecycle. A
+moving camera can register a new nine-probe set every frame; sets remain active
+until a newer set is answered, so motion does not cancel every pending readback.
+Each set shares its own in-flight promise and scan throttle.
 
-Gate 3 requests a lookup whenever XY changes. A pan changes XY every frame,
-which would submit a lookup per frame. Gate 4 caps this to one in flight.
-`Map` holds the submitted lookup and, separately, the latest pan XY. Pan
-input only updates that XY. When the lookup returns, its height becomes
-current and `Map` submits one more for the latest XY. Everything else is
-inherited from gate 3, including the above-terrain offset.
+After button release and inertia have ended, the map-observer control will
+switch back to datum altitude once `camera.terrainSettled` is true: only one
+current set remains and it is settled. The switch preserves the eye, keeping
+later zoom-dependent terrain requests from changing datum altitude.
 
-#### Validation criteria
+The camera clearance constraint will use the nine accepted probe heights to
+choose an allowed pitch. It stands down while a probe lacks any accepted height.
+The migration will preserve the camera's terrain-clearance behavior during
+motion; improving the clearance constraint is separate work.
 
-The manual run pans continuously over steep terrain in `complex-terrain` and
-`full-terrain`, including direction reversals while a lookup is in flight.
-The reviewer verifies that the camera neither enters the terrain nor jumps
-when a new sample arrives, and that pan motion causes no navigation-tile
-request. Record the age and `actualGsd` of every retained sample used by the
-camera. The matched `complex-terrain` FPS check from gate 2 is repeated with
-continuous pan input.
+#### Acceptance criteria
 
-#### Existing work and reworking
+Pan continuously over steep terrain in `complex-terrain` and `full-terrain`,
+including direction reversals with pending readbacks. Check that accepted
+heights change during motion rather than freezing until it stops, that older
+sets are released after newer answers, and that pending work completes after
+motion stops. Check the return to datum altitude after settlement and eye
+continuity through that switch. Repeat the matched `complex-terrain` FPS check
+with continuous pan input and observe retained-sample age and gsd.
 
-The pan migration has not started. Implement it after gate 3 is accepted. Mark
-the RFC implemented only after all four application gates have been accepted.
+Terrain clearance must match the navtile-based behavior, and the camera must
+not jump when a new sample arrives. Pan must issue no navigation-tile requests.
+The RFC reaches `Implemented` only after all application gates have been
+accepted.
 
+#### Implemented state
+
+Pan migration, retention of pending sample sets, and return to datum altitude
+after settlement are implemented. Navigation-tile client readers, URL ownership,
+and configuration are removed. Gate 4 awaits acceptance.
+
+The clearance criterion is met: behavior is identical to the navtile-based
+version. [Backlog #73](backlog.md#backlog-73) tracks future improvement of the
+clearance constraint and does not block this gate.
 
 ## 11. Source changes
 
-The expected ownership is:
+Source ownership will be:
 
-| File | Change |
+| File | Responsibility |
 |---|---|
 | `src/map/elevation-store.ts` | units, geographic and spatial-division sample sets, lookup, readback, and LRU |
 | `src/map/color-terrain-sink.ts`, `src/map/depth-terrain-sink.ts`, `src/map/elevation-terrain-sink.ts` | color, depth, and elevation sink implementations |
 | `src/map/refframe.js`, `src/map/refframe.d.ts` | resolve worker node IDs and retain nominal-gsd helpers |
-| `src/map/measure.js`, `src/map/geodata-builder.js` | use reference-frame-owned node selection |
-| `src/map/map.ts` | store ownership, worker sample registrations, explicit passes, fence polling, cache budgets from the canvas, and current-position sample |
+| `src/map/division-node.ts` | reference-frame-node projection scale for geographic gsd |
+| `src/map/map.ts` | store ownership, worker sample registrations, explicit passes, fence polling, cache budgets from the canvas, and registered sample lifetime |
 | `src/map/draw.js` | invoke the depth entry point without the complete map draw |
-| `src/map/draw-traversal.ts` | define the sink contract, retain traversal policy, consume pass-owned state, and dispatch selected rigs to a sink |
-| `src/map/tile-render-rig.ts` | test normal readiness and draw unexaggerated height |
-| `src/map/surface-tree.js`, `src/map/draw-tiles.js` | remove terrain-channel routing |
+| `src/map/draw-traversal.ts` | define the sink contract, retain traversal policy, consume pass-owned descent and accounting, and dispatch selected rigs to a sink |
+| `src/map/tile-render-rig.ts` | rig readiness and unexaggerated height drawing |
+| `src/map/surface-tree.js`, `src/map/draw-tiles.js` | terrain traversal entry points |
 | `src/renderer/renderer.ts` | initialize each terrain pass without a global channel |
 | `src/renderer/gpu/device.ts` | compact two-row result target, pixel-pack buffer, and fence operations |
 | `src/renderer/gpu/texture.ts` | 16-bit unit texture and byte accounting |
 | `src/renderer/shaders/elevation-*.glsl` | rasterization, reduction, and lookup |
-| `src/viewer/viewer.ts` | public retained terrain sample sets used by the waypoint demo |
-| `src/viewer-config.ts` | store settings and `mapHeightcoding`; remove `mapHeightcodingShadow` |
+| `src/map/view-descent.ts`, `src/map/probe-descent.ts` | view and registered-probe descent policies |
+| `src/viewer/viewer.ts` | validated public sample registration and release |
+| `src/viewer-config.ts` | store intervals, fallback draws, cache budget, publication cap, and delivery settings |
 | `demos/waypoint/waypoint.js` | gate-1 consumer |
 | `src/map/geodata-heightcoding-job.ts` | own the main-thread sample set, worker-job lifecycle, and publication route |
-| `src/map/geodata-processor/worker-parser.js` | remove the unused binary-geodata parser |
 | `src/map/geodata-processor/worker-heightcoding.ts` | retain and release heightcoded jobs, prepare SDS or geographic coordinates, apply heights, and rebuild |
-| `src/map/geodata-processor/worker-main.js` | call the typed heightcoding operations from existing worker commands |
+| `src/map/geodata-processor/worker-main.js` | dispatch payload-selected heightcoding |
+| `src/map/capabilities.ts`, `src/map/style.ts`, `src/map/free-layer.js` | advertise client heightcoding and request non-heightcoded geodata tiles through the layer document |
 | `src/map/geodata-processor/processor.js` | route job messages, transfer packed buffers, and bound outstanding publications |
 | `src/map/geodata.js` | own the worker job ID and internal sample set; release both from `killGeodata()` |
 | `src/map/geodata-view.js` | activate tiled and monolithic sample updates and publish completed worker output |
 | `src/map/geodata-builder.js` | preserve monolithic source-coordinate metadata for worker heightcoding |
-| `src/viewer/ui/control/measure.js` | own the retained sample set for area measurement |
-| `src/map/camera.js`, `src/map/convert.js` | gate-3 current-position migration |
-| `src/viewer/control-mode/map-observer.js` | gate-4 pan migration |
+| `src/viewer/ui/control/measure.js`, `src/inspector/input.js` | registered area and radar probes |
+| `src/map/camera.ts`, `src/map/position-codecs.ts`, `src/map/convert.js` | camera probe ownership, altitude references, and datum-only conversions |
+| `src/viewer/control-mode/map-observer.js` | terrain-relative pan and settled return to datum altitude |
 
-The implementation may reduce this list by placing an operation on an
-existing owner. It must not create a second terrain traversal, duplicate
-reference-frame routing, or expose `ElevationStore` through `Viewer`.
+Descent and output vary by pass; source composition and reference-frame routing
+remain shared. `Viewer` exposes registered answers through the canonical
+terrain-sample type, rather than the store itself.
 
 
 ## 12. Alternatives
 
 ### Continue using navigation tiles
 
-Rejected as the common height source. They duplicate terrain elevation, can
-stop at a coarser LOD than the mesh, and omit delivered coverage. They do not
+Rejected as the common height source. They duplicate terrain elevation, can stop
+at a coarser LOD than the mesh, and omit delivered coverage. They do not
 represent the composed terrain selected by the client.
 
 ### Continue server-side vector heightcoding
 
-Rejected as the vector direction. It processes every geographic coordinate on
-the server and retains the geodata free-layer and metatile formats which the
-planned two-dimensional vector source removes.
+Rejected as the vector direction because it requires server DEM sampling for
+planar vector coordinates. It remains a negotiated delivery option; client
+heightcoding is the default direction.
 
 ### Query mesh triangles on the CPU
 
 Rejected. It requires a CPU spatial index over retained irregular geometry,
-duplicates GPU mesh residency, and does not provide the gsd hierarchy needed
-for filtered lookup.
+duplicates GPU mesh residency, and does not provide the gsd hierarchy needed for
+filtered lookup.
 
 ### Build the height field on the CPU
 
-Rejected. Converting irregular meshes to a regular field is rasterization.
-The GPU already owns the mesh and performs that operation directly.
+Rejected. Converting irregular meshes to a regular field is rasterization. The
+GPU already owns the mesh and performs that operation directly.
 
 ### Keep geodata heightcoding on the main thread
 
-Rejected. The geodata worker already parses the payload and builds render
-jobs. Parsing it again on the main thread, converting its coordinates there,
-rewriting it, and sending it back to the worker duplicates ownership and
-blocks color-frame progress during the bulk workload.
+Rejected. The geodata worker already parses the payload and builds render jobs.
+Parsing it again on the main thread, converting its coordinates there, rewriting
+it, and sending it back to the worker duplicates ownership and blocks
+color-frame progress during the bulk workload.
 
 ### Submit tiled coordinates as geographic positions
 
 Rejected. A tiled payload belongs to one reference-frame node and the worker
-already has to interpret its coordinates. Supplying that node's spatial
-division coordinates lets the store enter its tile walk directly; geographic
-submission would add an SRS conversion and node search which provide no new
-information.
+already has to interpret its coordinates. Supplying that node's spatial division
+coordinates lets the store enter its tile walk directly; geographic submission
+would add an SRS conversion and node search which provide no new information.
 
 ### Share coordinate and height memory between threads
 
-Rejected until measurement requires it. Transferred `ArrayBuffer` payloads
-give each message one owner without copying on delivery. `SharedArrayBuffer`
-would add cross-origin-isolation and synchronization requirements to data which
-does not need concurrent mutation.
+Rejected until measurement requires it. Transferred `ArrayBuffer` payloads give
+each message one owner without copying on delivery. `SharedArrayBuffer` would
+add cross-origin-isolation and synchronization requirements to data which does
+not need concurrent mutation.
 
 ### Add a separate elevation traversal
 
@@ -1455,14 +1393,15 @@ entering the complete color-frame draw.
 ### Build an ordered tile list before rasterization
 
 Rejected for this change. Coverage masks and fallback draws are resolved while
-the recursive traversal backtracks. Retaining an ordered list would also have
-to retain that intermediate coverage state. Sinks separate rasterization from
+the recursive traversal backtracks. Retaining an ordered list would also have to
+retain that intermediate coverage state. Sinks separate rasterization from
 selection without introducing another representation of the traversal result.
 
 ### Let lookup load terrain
 
-Rejected. Lookup observes terrain already ready for rendering. Loading would
-create a second terrain-demand and priority path.
+Rejected for the lookup operation. Lookup reads resident units. Registered
+probes instead add population demand through the common terrain traversal, whose
+loader, priority, and source composition remain shared.
 
 ### Use floating-point render targets
 
@@ -1472,32 +1411,29 @@ explicit four-sample filtering is outside the color render loop.
 
 ### Store float32 samples
 
-Rejected. The shader reconstructs height with about a metre of float32
-noise (section 3.2), so a four-byte sample preserves noise, not
-information. A 16-bit sample halves the store's memory for the same
-coverage.
+Rejected. The shader reconstructs height with about a metre of float32 noise
+(section 3.2), so a four-byte sample preserves noise, not information. A 16-bit
+sample halves the store's memory for the same coverage.
 
 ### Store half-float samples
 
-Rejected. A half float carries an 11-bit significand, so its step is 2 m
-between 2048 and 4096 m and 4 m above that, coarser than the reconstruction
-itself and dependent on the height. A linear 16-bit integer has one step
-across the whole range.
+Rejected. A half float carries an 11-bit significand, so its step is 2 m between
+2048 and 4096 m and 4 m above that, coarser than the reconstruction itself and
+dependent on the height. A linear 16-bit integer has one step across the whole
+range.
 
 ### Quantize over a per-unit height range
 
-Rejected. A per-unit range needs metadata beside every unit, a pass to find
-the tile's extremes before its samples can be written, and rescaling when
-reduction merges children with different ranges. The reference frame's
-declared range already bounds every stored height (section 3.3), and the
-resulting step is below the float32 noise floor, so a finer per-unit step
-would resolve nothing.
+Rejected. A per-unit range needs metadata beside every unit, a pass to find the
+tile's extremes before its samples can be written, and rescaling when reduction
+merges children with different ranges. The reference frame's declared range
+already bounds every stored height (section 3.3), and the resulting step is
+below the float32 noise floor, so a finer per-unit step would resolve nothing.
 
 ### Retain raw and opened VHR fields
 
-Rejected. No consumer needs the raw VHR field. When opening is configured,
-the opened result is the canonical stored terrain.
-
+Rejected. No consumer needs the raw VHR field. When opening is configured, the
+opened result is the canonical stored terrain.
 
 [vts-heightmap]:
 https://github.com/cartolinadev/vts-libs/blob/1285bd1c0196bd96735f63494cfcad9f3baab447/vts-libs/vts/heightmap.cpp
@@ -2471,27 +2407,30 @@ not mark the RFC implemented.
 ## Review round 8 — requested
 
 The body is brought up to date with the implementation as of cartolina-js
-`fdafa4bd`, and the two addenda of 2026-09-09 are filed under gate 2, the
-implementation point. Nothing in the design changes; the text described an
-earlier shape of the same design. What changed, and where:
+`98ab9948`, including changes since the merge-base with
+`feature/elevation-store` (`3318f058`). The earlier wording update covered
+the implementation at `fdafa4bd`; this revision also changes the population,
+registration, geographic-gsd, and camera contracts. The existing changes
+requested in this round remain below, followed by the additional changes.
 
 - Sections 5.1, 5.3, 5.4 and 5.5: a sample set carries `sampleHeight` and
   `sampleGsd` typed arrays and a store-written `settled` flag instead of an
   array of sample objects with a `UnitRef`; the walk's resume state is a
   store-private reference table kept until the set is disposed. The public
-  `TerrainSampleSet` follows.
+  sample API now follows the registration contract described below.
 - Section 5.6: the worker retains positions, heights and topology and
   rebuilds geometry per publication; a tiled job is also released when its
   set settles; a worker admits at most `mapGeodataMaxPublications`
   outstanding publications, with the owed-send and retry rules.
 - Section 7: the store budget is the FullHD baseline scaled with the canvas
   through `Map.cacheBudgets`.
-- Section 10.3: two addenda record the bounded publications and the
-  store budget scaled with the canvas; backlog 66 continues the frame rate
-  at small budgets.
-- Section 11: two table rows extended.
+- Sections 5.6, 7, and 10.3: the bounded-publication and canvas-scaled-budget
+  addenda are folded into the corresponding contracts; backlog 66 continues
+  the frame rate at small budgets.
+- Section 11: the source-ownership table is extended for implemented sample
+  registration, descent, vector delivery, and camera terrain consumers.
 
-One design change is added to this round. A unit sample is a 16-bit
+The previously requested format change remains: a unit sample is a 16-bit
 integer quantized linearly over the reference frame's declared height range,
 with 65535 for no coverage, in place of a float32 bit pattern in `RGBA8UI`.
 The reconstruction already carries about a metre of float32 noise, and the
@@ -2507,6 +2446,58 @@ child when the east or south one is absent or invalid there. Section 5.6
 states that an output orphaned by a view change keeps its publication slot
 until it drains, so the cap counts it; the slot was returned early before.
 
-Requested: confirm the updated sections describe the implementation, review
-the 16-bit sample format, and confirm that the gate 3 and 4 plans still hold
-before gate 3 starts.
+Additional substantial changes:
+
+- Sections 1, 2, 5.3, 6.1, 6.2, and 6.4: registered geographic positions are
+  probes which extend elevation population off screen and can request terrain
+  at their target LOD. `TerrainDescent` is supplied beside the sink;
+  `ProbeDescent` combines registered probes with `ViewDescent`. The pass-wide
+  no-load rule and no-load metanode path are removed. Elevation readiness is
+  mesh-only, and `mapElevationStoreFallbackDraws` controls non-fetching fallback
+  draws. Vector jobs remain view-driven and do not register off-screen probes.
+- Sections 5.1, 5.3, and 5.5: `probes` replaces `positions` on sample sets;
+  constructors allocate the arrays, and sets carry a store-written generation.
+  `Viewer.registerTerrainSamples()` and `releaseTerrainSamples()` replace the
+  caller-polled public update. `Map` refreshes registered sets each tick.
+  Public types forward their canonical owner, and input validation is at
+  `Viewer` registration.
+- Sections 3.1, 5.1–5.4: geographic sets request and return ground metres,
+  converted per probe through the node's cached projection scale factor.
+  Spatial-division sets retain nominal node units. Probe descent and lookup
+  share that conversion. Section 5.3 identifies the monolithic caller's
+  remaining nominal-to-metre contract mismatch rather than treating it as
+  implemented correctly.
+- Sections 1, 2, 5.6, and 10.3: the elevation store enables requests for
+  non-heightcoded geodata tiles and client-side heightcoding. The payload selects
+  sampled coordinates per group; unsampled three-dimensional geometry keeps
+  its delivered heights. `mapHeightcoding` negotiates delivery and defaults to
+  `store`. Changes to vector tile encoding formats, planar polygon
+  triangulation, and vector-metatile removal remain outside this work.
+- Sections 4.3, 5.4, 5.6, and 10.3: contributor-based publication suppression,
+  bounded preparation, readiness persistence, and seed-based publication are
+  stated in the relevant contracts. The gate-2 implementation notes and local
+  addenda are consolidated there; the historical review record and the
+  2026-08-27 design-correction addendum are unchanged.
+- Sections 2, 3.1, 10.4, 10.5, and 11: camera terrain heights and pan following
+  are implemented through nine registered probes and separately retained
+  accepted heights. Moving sets stay registered until newer answers arrive;
+  the earlier single-position pan queue is replaced by that lifecycle. Pan
+  returns to datum altitude after inertia and terrain settlement. Coordinate
+  conversions use datum heights, and navigation-tile client support is removed.
+  Gates 3 and 4 now describe the camera design and acceptance criteria,
+  using store and rendered-terrain comparisons after navigation-tile removal;
+  gate 4's terrain-clearance criterion is met by parity with the navtile-based
+  behavior; backlog 73 tracks future improvement.
+
+The design text introduces proposed changes in future tense and defines the
+introduced concepts and their contracts in present tense. Implementation
+progress, departures from those contracts, and outstanding acceptance are
+recorded in the `Implemented state` blocks at the end of their corresponding
+sections, including the monolithic-gsd mismatch and gate-4 clearance parity.
+
+Requested: review the updated population and registration contracts, geographic
+and spatial-division gsd units, payload-selected worker heightcoding, and the
+implemented camera and pan paths alongside the 16-bit sample format already
+requested above. Assess the final design and recorded implementation state,
+and gate-3 and gate-4 acceptance, including the stated monolithic-gsd mismatch.
+This is the author's updated review request; it does not confer sign-off.
