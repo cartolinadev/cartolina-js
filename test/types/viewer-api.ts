@@ -67,7 +67,7 @@ type _publicRuntimeSubsetPin = Expect<Eq<
     | 'mapFeaturesReduceMode'
     | 'mapFeaturesReduceParams' | 'mapSoftViewSwitch'
     | 'mapLogGeodataStyles' | 'mapElevationStoreUpdateIntervalMs'
-    | 'mapElevationStoreSampleIntervalMs'
+    | 'mapElevationStoreSampleIntervalMs' | 'mapElevationStoreFallbackDraws'
 >>;
 
 const subsetPinHolds: _publicRuntimeSubsetPin = true;
