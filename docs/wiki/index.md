@@ -119,10 +119,9 @@ in [AGENTS.md](../../AGENTS.md).
 - [api-and-lifecycle.md](api-and-lifecycle.md) — public API direction,
   construction, async readiness, configuration routing, events, teardown,
   and CSS runtime dependency
-- [camera.md](camera.md) — the map camera: definition and angle
-  convention, position codecs, projection parameters and tiled
-  rendering, geometry, frame roles under freeze, terrain sampling and
-  constraints
+- [camera.md](camera.md) — the map camera: angle and altitude
+  conventions, position codecs, projection parameters and tiled
+  rendering, frame roles under freeze, terrain probes and constraints
 - [trajectory-behavior.md](trajectory-behavior.md) — flight duration and
   phase structure in `MapTrajectory`: base rules, nadir-departure patch,
   and extent-proximity short-flight patch

@@ -43,6 +43,16 @@ relevant information.
 - A session log entry for each significant body of work: goal, key
   decisions, and anything surprising found along the way.
 
+**The test for a sentence on a design page:** would it still be true
+and useful after the next refactor of the code it describes?
+Conventions, invariants other modules must obey, and the reasons
+behind decisions pass. Mechanics fail: what a method invalidates, what
+runs once per tick, which matrices a derivation produces, an
+algorithm restated in prose. The code says those better and cannot
+drift from itself, while the prose must be edited with every patch
+and is read as fact when it is stale. Cut a failing sentence; do not
+polish it.
+
 **What does not belong:**
 
 - Mature documentation specific to `cartolina-tileserver`, including

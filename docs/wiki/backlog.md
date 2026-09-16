@@ -23,6 +23,26 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
+<a id="backlog-74"></a>
+## 74. DOCS: cut mechanism recital from the wiki's design pages
+
+**Opened:** 2026-09-16
+**Status:** open
+**Related:** `docs/wiki/*.md` outside the RFCs and the logs;
+[AGENTS.md](../../AGENTS.md), "What belongs in the wiki"
+
+### Problem
+
+Design pages written over the last weeks restate the code: what a
+method invalidates, what runs once per tick, which values a derivation
+produces, algorithms in prose. Such sentences have to be edited with
+every patch, drift when they are not, and are read as fact when stale.
+`camera.md` was cut to the sentences that pass the test now in
+AGENTS.md; the other pages have not been audited. Go page by page,
+apply the test, and cut.
+
+---
+
 <a id="backlog-73"></a>
 ## 73. BUG: the camera's clearance rule lets the eye reach the terrain
 
