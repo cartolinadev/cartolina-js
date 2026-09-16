@@ -287,6 +287,9 @@ class ElevationStore {
     /**
      * Starts one replacement unit from its published children.
      *
+     * This is the store coarsening cascade, driven by the draw traversal's
+     * descent in the elevation pass.
+     *
      * ElevationTerrainSink hook, called once per node before any
      * `drawUnit()`/`endUnit()` for it. A node deeper than `MaxUnitLod`
      * gets no unit.

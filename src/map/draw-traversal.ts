@@ -116,32 +116,29 @@ export type TerrainTraversalPass = {
 
 /**
  * What a pass wants from the tiles `drawTerrainTraversal` visits. The
- * traversal asks three questions and acts on the answers as follows.
+ * traversal asks four questions and acts on the answers as follows.
  *
  * `culled`: the pass does not care about this tile. The tile is
- * dropped, the traversal does not go below it, and it is not drawn. If
- * every loaded child in a quadrant is culled, the quadrant counts as
- * off screen and no ancestor needs to cover it, unless the pass wants
- * one of them covered.
+ * dropped, the traversal does not go below it, and it is not drawn. Normally,
+ * it also means the pass does not care about the area covered by this
+ * tile. If every loaded child in a quadrant is culled, the quadrant counts as
+ * off screen and no ancestor needs to cover it. An exception to this is when
+ * the pass answers true to the fourth question (see `wantsCovered` below).
  *
- * `wantsCovered`: the pass wants the area of this culled tile covered
- * all the same. The quadrant then stays a gap, which the parent draws
- * over.
+ * `wantsFiner`: the pass wants to descend in the tile hierarchy to obtain more
+ * detail than this tile has.
  *
- * `wantsFiner`: the pass wants more detail than this tile has. The
- * traversal goes below a node when any active surface has children and
- * the pass wants them finer. It does not, whatever the other surfaces
- * say, when one active surface is watertight and already fine enough.
- * A tile the pass wants no finer is a natural leaf and is drawn with
- * full readiness; any other tile is drawn as a fallback.
+ * `fallbackFetches`: a fallback tile is a tile for which a pass wants
+ * finer detail. The tree traversal draws them if they are ready to draw.
+ * This pass method tells whether this specific fallback tile should fetch its
+ * resources. Metanodes are not the descent's business: the traversal requests
+ * the metanode of every tile it reaches.
  *
- * `fallbackFetches`: a fallback draw of this tile fetches its
- * resources. A natural leaf always fetches, and so does every surface
- * at a node where a watertight fit stopped descent; any other fallback
- * draw uses what is already resident.
- *
- * Metanodes are not the descent's business: the traversal requests the
- * metanode of every tile it reaches.
+ * `wantsCovered`: a specific exception to the 'off-screen' rule. For a culled
+ * tile, this indicates the pass wants the area of this culled tile covered
+ * by its ancestors. Color and depth passes always return false, but the
+ * elevation pass returns true under very specific circumstances - basically
+ * when the parent tile needs to draw to provide samples for terrain probes.
  */
 export type TerrainDescent = {
 
@@ -373,7 +370,7 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
     }
 
     for (const entry of active) {
-            preV6Watertight.inferPreV6WatertightFromChildren(entry.tile);
+        preV6Watertight.inferPreV6WatertightFromChildren(entry.tile);
     }
 
     // Backtracking starts here. The sink sees the node before every path
@@ -429,12 +426,15 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
 
         const readiness = naturalLeaf ? ReadinessFull : ReadinessFallback;
 
-        // Load only natural leaves, fetching fallbacks, and fallback draws
-        // at a watertight-fit stop. Other fallback draws only probe
-        // resources already resident while descent continues.
+        // Load only natural leaves, fetching fallbacks, and the surfaces
+        // that are in front of a watertight-fit stop. The last is the least
+        // obvious: it saves a non-fitting front surface at a node where a
+        // watertight back surface stops descent.
         const preventLoad = !naturalLeaf && !hasWatertightFit
             && !descent.fallbackFetches(entry.tile);
 
+        // render, using anything resident. Fetches are requested only when
+        // preventLoad is false.
         const renderedCoverage =
             renderTile(
                 context,

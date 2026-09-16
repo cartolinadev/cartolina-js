@@ -1369,7 +1369,7 @@ class Map {
      * The set is updated from the elevation store every tick: a height
      * reads NaN until the terrain covering its position is drawn, then
      * refines as finer terrain loads. Positions are copied and fixed for
-     * the set's life; a moved position is a new registration.
+     * the set's life; a moved position requires a new registration.
      *
      * @param positions navigation-SRS positions, `[x, y]` each
      * @param desiredGsd ground sample distance asked for, in the units

@@ -680,14 +680,17 @@ class Viewer {
     /**
      * Registers positions whose terrain heights the map keeps current.
      *
-     * Positions and heights are navigation space: on a geocentric frame,
-     * longitude and latitude on the reference ellipsoid and geodetic
-     * height above it. In the returned set, `sampleHeight` reads NaN for
-     * a position until the terrain covering it is drawn, then holds its
-     * height at the resolution `sampleGsd` records and refines as finer
-     * terrain loads; `generation` counts the changes. Positions are
-     * fixed for the set's life: register a moved position anew, and
-     * release a set once it is no longer read.
+     * On a geocentric frame, positions are geographic, longitude and latitude
+     * on the reference ellipsoid, the retrieved heights are geodetic height
+     * above it.
+     *
+     * In the returned set, `sampleHeight` reads NaN for a position until the
+     * terrain covering it is drawn, then holds its height at the resolution
+     * `sampleGsd` records and refines as finer terrain loads; `generation`
+     * counts the changes. Positions are fixed for the set's life: a moved
+     * position requires a new registration.
+     *
+     * Release a set once it is no longer needed.
      *
      * @param positions `[lon, lat]` each
      * @param desiredGsd ground sample distance asked for, in the units
@@ -704,8 +707,8 @@ class Viewer {
         return this.map_.registerTerrainSamples(positions, desiredGsd);
     }
 
-    /** Stops updating a set from `registerTerrainSamples`; its arrays
-     * keep their last values. */
+    /** Releases a set from `registerTerrainSamples`.
+     * The set stops updating, its arrays keep their last values. */
     releaseTerrainSamples(samples: Map.TerrainSamples): void {
 
         this.assertAlive();
