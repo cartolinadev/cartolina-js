@@ -3,6 +3,22 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — The navigation tile code is gone
+
+Nothing read navigation tiles any more: the camera, the conversions,
+geodata heightcoding, the waypoint demo and the measure control take
+heights from the elevation store. Deleted: the height readers and
+their two level pickers in `measure.js`, two thirds of the module; the
+height tracer in `surface-tree.js`; the tile's height map, the
+metanode's navtile test, the three height stats and their inspector
+lines; the terrain source's navigation tile URL, which the compat
+mapping now drops from a mapConfig without a note; the options
+`mapIgnoreNavtiles`, `mapHeightLodBlend` and `mapHeightNodeBlend`.
+The wiki page on navigation tiles keeps what they are, since the
+tileserver still generates them, and records the version the client
+stopped reading them; backlog 46 and 37, both about the deleted
+queries, are archived.
+
 ## 2026-09-16 — The camera returns to the datum reference after a pan
 
 A drag puts the camera on the terrain altitude reference and nothing

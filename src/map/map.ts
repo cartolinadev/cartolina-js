@@ -1510,23 +1510,6 @@ class Map {
     // -----------------------------------------------------------------
 
     /**
-     * Returns the per-surface helper trees the recursive draw
-     * traversal will descend this frame, in `surfaceList()` order.
-     * Allocates the trees on demand and drops stale cache entries.
-     *
-     * Intended for terrain queries such as
-     * `MapMeasure.getSurfaceHeight`: they should iterate this list
-     * front-to-back (last index first) and return the first tree whose
-     * trace yields data.
-     *
-     * Returns an empty array when the recursive path is not active or
-     * when no surface is in view.
-     */
-    surfaceTreesForQuery(): MapSurfaceTree[] {
-        return this.resolveSurfaceTrees();
-    }
-
-    /**
      * Returns the surfaces the recursive draw traversal should render,
      * in back-to-front order (front surface at the last index). Plain
      * surfaces only — glues and virtual surfaces are skipped.

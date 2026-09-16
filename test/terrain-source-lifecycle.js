@@ -100,7 +100,6 @@ async function main() {
 
         check('resource templates are absolute',
             first.metaUrl.startsWith('http')
-            && first.navUrl.startsWith('http')
             && first.meshUrl.startsWith('http'));
 
         check('retired surface metadata is absent at runtime',
@@ -231,7 +230,7 @@ async function main() {
             };
 
             for (const field of [
-                'metaUrl', 'navUrl', 'meshUrl',
+                'metaUrl', 'meshUrl',
                 'textureUrl', 'normalsUrl',
             ]) {
 

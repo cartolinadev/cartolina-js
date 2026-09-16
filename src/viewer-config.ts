@@ -444,8 +444,8 @@ const catalogue = {
     /** In-memory resource cache budget in megabytes for a FullHD
      *  canvas at pixel ratio 1, scaled by the map's effective canvas
      *  area (see `mapPixelRatioUse`) and never below 64 MB. Holds mesh
-     *  vertex arrays, parsed geodata and navtile height data; decoded
-     *  tile images are released at GPU upload. */
+     *  vertex arrays and parsed geodata; decoded tile images are
+     *  released at GPU upload. */
     mapCache: num(10, MAX, 256, 'runtime'),
 
     /** GPU resource cache budget in megabytes for a FullHD canvas at
@@ -492,14 +492,11 @@ const catalogue = {
      *  from its next draw. */
     mapGeodataMaxPublications: num(1, MAX, 1, 'runtime'),
 
-    /** Sampling density used when picking the terrain-height
-     *  measurement LOD for a view extent. */
+    /** The camera's terrain probes ask for this many samples per view
+     *  extent: a coarse resolution on purpose, so a pan follows the
+     *  terrain's average and not every bump. */
     mapNavSamplesPerViewExtent:
         num(0.00000000001, MAX, 4, 'internal'),
-
-    /** Skips navtile sampling in height measurement; heights come
-     *  from metanode data only. */
-    mapIgnoreNavtiles: bool(false, 'internal'),
 
     /** Legacy hires-surface toggle; nothing reads it in the
      *  current tree. */
@@ -516,12 +513,6 @@ const catalogue = {
     /** Skips the per-tile geometric visibility test. Also driven
      *  by the `mapNoTextures` coupling. */
     mapDisableCulling: bool(false, 'internal'),
-
-    /** Blends measured terrain heights between LODs. */
-    mapHeightLodBlend: bool(true, 'internal'),
-
-    /** Blends measured terrain heights between neighbor nodes. */
-    mapHeightNodeBlend: bool(true, 'internal'),
 
     /** Its only reader is commented out (`surface-tree.js`);
      *  currently no effect. */

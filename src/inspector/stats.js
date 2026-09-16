@@ -176,9 +176,6 @@ InspectorStats.prototype.updateStatsPanel = function(stats) {
             'Polygons: ' + (stats.drawnFaces) + '<br/><br/>' +
             'Terrain Height: ' + (stats.heightTerrain.toFixed(2)) + '<br/>' +
             '- float: ' + (stats.heightDelta.toFixed(2)) + '<br/>' +
-            '- desired lod: ' + (stats.heightLod.toFixed(2)) + '<br/>' +
-            '- used lod: ' + (stats.heightNode.toFixed(2)) + '<br/>' +
-            '- used source: ' + ((stats.heightClass == 2 ? 'navtile' : stats.heightClass == 1 ? 'node': '---') ) + '<br/>' +
             '<br/>' +
             'Loaded/Errors: ' + (stats.loadedCount) + ' / ' + (stats.loadErrorCount) + '<br/>' +
             'Load time: ' + ((stats.loadLast - stats.loadFirst)*0.001).toFixed(2) + 's <br/>';

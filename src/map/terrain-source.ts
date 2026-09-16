@@ -38,7 +38,6 @@ class TerrainSource {
         this.id = sourceId;
         this.lodRange = definition.lodRange;
         this.metaUrl = TerrainSource.resolveUrl(definition.metaUrl, baseUrl);
-        this.navUrl = TerrainSource.resolveUrl(definition.navUrl, baseUrl);
         this.meshUrl = TerrainSource.resolveUrl(definition.meshUrl, baseUrl);
         this.specificity =
             Math.pow(2, this.lodRange[1]) + this.lodRange[0];
@@ -81,7 +80,6 @@ class TerrainSource {
     readonly id: string;
     readonly lodRange: TerrainSource.LodRange;
     readonly metaUrl: string;
-    readonly navUrl: string;
     readonly meshUrl: string;
     readonly textureUrl?: string;
     readonly normalsUrl?: string;
@@ -97,18 +95,6 @@ class TerrainSource {
     getMetaUrl(id: TerrainSource.TileId, skipBaseUrl?: boolean): string {
 
         return this.expandUrl(this.metaUrl, id, null, skipBaseUrl);
-    }
-
-    /**
-     * Expands the navigation tile URL.
-     *
-     * @param id tile address
-     * @param skipBaseUrl passed to the map URL expander
-     * @returns resolved navigation tile URL
-     */
-    getNavUrl(id: TerrainSource.TileId, skipBaseUrl?: boolean): string {
-
-        return this.expandUrl(this.navUrl, id, null, skipBaseUrl);
     }
 
     /**
@@ -214,12 +200,11 @@ class TerrainSource {
         const metadata = result.data;
 
         const metaUrl = metadata.metaUrl.trim();
-        const navUrl = metadata.navUrl.trim();
         const meshUrl = metadata.meshUrl.trim();
 
-        if (metaUrl === '' || navUrl === '' || meshUrl === '')
-            throw new Error(`Terrain source "${sourceId}" needs a metatile, `
-                + `navigation tile, and mesh URL.`);
+        if (metaUrl === '' || meshUrl === '')
+            throw new Error(`Terrain source "${sourceId}" needs a metatile `
+                + `and a mesh URL.`);
 
         const textureUrl = metadata.textureUrl?.trim();
         const normalsUrl = metadata.normalsUrl?.trim();
@@ -266,7 +251,6 @@ class TerrainSource {
                 [tileRange[1][0], tileRange[1][1]],
             ],
             metaUrl,
-            navUrl,
             meshUrl,
             textureUrl,
             normalsUrl,
@@ -313,7 +297,6 @@ namespace TerrainSource {
         lodRange: LodRange;
         tileRange: TileRange;
         metaUrl: string;
-        navUrl: string;
         meshUrl: string;
         textureUrl?: string;
         normalsUrl?: string;

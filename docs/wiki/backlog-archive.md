@@ -5,6 +5,184 @@ closed for another reason (superseded, promoted to an RFC, subsumed by another
 change). Entries keep the sequential number they were assigned in the active
 backlog, in order of when they were opened; numbers are not reused.
 
+<a id="backlog-46"></a>
+## 46. BUG: altitude jitter while panning over high terrain (multi-surface)
+
+**Opened:** 2026-07-10
+**Status:** closed 2026-09-16 — the navtile height queries are deleted;
+the camera's heights come from the elevation store
+**Related:** `nav-tiles.md` (deleted), the coverage-aware point
+terrain queries entry below, the tileserver backlog entry "Navtiles on
+partial-coverage tiles are served without coverage"
+
+Panning converts the position to `float` (`map-observer.js`), so the
+camera altitude re-samples `getSurfaceHeight` every frame. Any
+discontinuity in the height series along the pan path shows as a
+jump. Observed jumps ranged from tens to hundreds of metres.
+
+### Causes
+
+Both defects were in the front-to-back claim order of
+`MapMeasure.getSurfaceHeight`: the first tree with a navtile, or with
+geometry on the traced path, answered — regardless of sample quality.
+
+1. **Coverage filler.** A navtile pane spans the whole tile. A front
+   surface covering only part of the tile still answered queries far
+   from its coverage, where the pane holds filler. The node-only
+   fallback failed the same way through that node's bbox centre.
+2. **Resolution flips.** A front surface without a navtile at the
+   requested lod answered with one many lods finer, while a back
+   surface had one at the requested lod. Which tree answered depended
+   on helper-tree depth, which follows the camera — so panning
+   flipped between resolutions that legitimately differ by tens of
+   metres.
+
+### Fix
+
+`getSurfaceHeight` consults every tree and ranks navtile answers:
+
+1. sample lod closest to the requested lod; ties prefer the coarser
+   sample (coarser is smoother, finer jitters);
+2. answer inside the claiming node's geometry bbox, inflated by a
+   quarter of its size (`isHeightWithinNodeBounds_`) — the only
+   coverage signal in pre-v6 data; failing answers are a last resort
+   so single-surface maps always resolve;
+3. stack order, front-most first.
+
+Geometry-only claims go to the node-only fallback only when no tree
+has a navtile answer; that path applies the same bbox test.
+
+Verified on both probed pan paths: the series is identical from both
+endpoint cameras, sampled from one navtile at the requested lod,
+steps under 0.3 m. Terrain screenshots and earlier height cases
+reproduce.
+
+### Known limits
+
+- The bbox test cannot reject filler when sparse geometry spans the
+  tile (a diagonal strip, a ring): the bbox covers the tile while the
+  coverage does not. Rejections are reliable; acceptances are not.
+  The real signal is coverage data — see the coverage-aware entry
+  below and the tileserver backlog entry.
+- Surfaces model the same terrain and agree at equal lods; where a
+  dataset's coarse navtiles are biased against its own finer lods,
+  the query returns that bias.
+
+<a id="backlog-37"></a>
+## 37. BUG/DESIGN: coverage-aware point terrain queries
+
+**Opened:** 2026-06-08
+**Status:** closed 2026-09-16 — superseded; the queried functions are
+deleted and heights come from the elevation store, which holds the
+terrain the traversal draws under its coverage masks
+**Related:** [rfc03-draw-traversal.md](rfc03-draw-traversal.md),
+`nav-tiles.md` (deleted),
+[surface-metatile.md](surface-metatile.md)
+
+### Symptom
+
+`MapMeasure.getSurfaceHeight()` and `getSurfaceHeightNodeOnly()` query
+the recursive path's per-surface helper trees front-to-back and used to
+return the first tree that yields a navtile or metanode. That is safe
+when the front surface fully owns the coordinate, but fails in two
+ways:
+
+- A sparse front surface whose tree dead-ends on structural
+  (geometry-less) nodes toward the coordinate claimed the
+  answer with no terrain data at all. The node-only fallback then
+  produced a bbox-centre or query-coordinate height, so camera
+  float-height navigation and `float`/`fix` conversion landed on
+  arbitrary values (fixed 0 in the worst case).
+- Partial front-surface tiles can carry data while not covering every
+  point in the tile. A point query can stop on a partial front surface
+  where rendering would use a lower-priority back surface for the
+  visible terrain.
+
+Affected callers include camera float-height navigation, `fix`/`float`
+coordinate conversion, public terrain-height queries, hit-coordinate
+conversion to `float`, and geodata draping through
+`geodata.processHeights()`.
+
+### Implemented 2026-07-10 — structural-path ownership rule
+
+The first failure mode is fixed on
+`feature/height-query-ownership`. A tree now claims the answer only
+with terrain evidence at the coordinate: a usable navtile, or geometry
+on the traced path (`params.sawGeometry`, set by the trace functions in
+[surface-tree.js](../../src/map/surface-tree.js)). A tree whose
+trace ends on structural nodes falls through to the next
+surface back. A consulted tree that could not answer conclusively
+(metanode or navtile texture still loading) marks the result
+provisional (`res[2] = false`) so callers query again.
+
+Two supporting changes landed with it:
+
+- `traceHeightTile` sets `waitingForNode` only when a metanode is
+  genuinely missing, so the provisional flag carries signal.
+- `traceHeightTileByMap` treats a navtile as absent when its metanode
+  height range is inverted or lies outside the reference frame's
+  global height range; descent continues to finer valid navtiles.
+  This lets the client recover when a coarse navtile's stored height
+  range is corrupt, instead of returning its poisoned answer.
+
+The failure mode is
+data-independent: whenever the front surface reaches a coordinate only
+through structural nodes, the old rule returned that node's bbox
+centre — or, for a pre-v5 metanode whose bbox exceeds the 8000 m
+sanity limit, the query coordinate's own height, landing a
+zero-height float position at fixed 0.
+
+### Implemented 2026-07-10 — lod-ranked claim with bbox test
+
+The second failure mode (partial front-surface tiles) is mitigated by
+the ranked claim in `getSurfaceHeight`: sample-lod distance to the
+requested lod, then the geometry-bbox test
+(`isHeightWithinNodeBounds_`), then stack order; failing answers are
+a last resort. See the pan jitter entry above for causes,
+verification, and the diagonal-coverage limit that keeps this entry
+open.
+
+### Direction (remaining)
+
+The bbox test approximates a coverage signal the data should carry: a
+covered-subtree flag — like watertight, but tracking coverage instead
+of mesh availability — stating that the node's existing subtree
+completely covers its pane. It can be stamped by the tileserver (v6
+metatiles) or partly inferred client-side while the surface tree
+builds: a missing child flag decides "not covered" within a level or
+two, but "covered" cannot be confirmed in v4 data, which has no
+watertight bit.
+
+Point terrain queries should use a coverage-aware ownership rule that
+matches the recursive terrain traversal closely enough for navigation
+and draping. A likely rule is to prefer the first front-to-back surface
+with a watertight owner along the coordinate path, treating
+non-watertight hits as provisional. This may choose a coarser back
+surface at dataset fringes, but avoids treating a partial front tile as
+complete terrain.
+
+The rule cannot require a watertight flag unconditionally. Before
+metatile v6 the watertight bitplane is absent, so all client-visible
+watertight checks are generally false. A v6-only rule would make point
+queries fail or always fall through on older configurations. The
+implementation must define fallback semantics for pre-v6 data, for
+single-surface maps, and for datasets that do not yet encode watertight
+coverage.
+
+### Open questions
+
+- Whether an ancestor watertight claim is enough to stop lower-priority
+  surfaces for the coordinate, mirroring traversal deactivation.
+- Whether a non-watertight front hit should be returned when no
+  watertight surface exists, or only for APIs that prefer availability
+  over strict ownership.
+- How to distinguish "watertight information unavailable" from "known
+  non-watertight" in query code without regressing pre-v6 maps.
+- Whether point-query diagnostics should report the selected surface id,
+  tile id, and ownership reason during regression tests.
+
+---
+
 <a id="backlog-53"></a>
 ## 53. BUG: `convertPositionViewMode` round trip drifts (obj/subj)
 

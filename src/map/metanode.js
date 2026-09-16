@@ -92,11 +92,6 @@ MapMetanode.prototype.hasGeometry = function() {
 };
 
 
-MapMetanode.prototype.hasNavtile = function() {
-    return ((this.flags & (1 << 1)) != 0);
-};
-
-
 MapMetanode.prototype.usedTexelSize = function() {
     return ((this.flags & (1 << 2)) != 0);
 };

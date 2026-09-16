@@ -153,24 +153,6 @@ export default class Map {
             height?: number,
         ): NodeInformation | null;
 
-        /** The terrain LOD whose samples resolve the view extent. */
-        getOptimalHeightLod(
-            coords: readonly number[],
-            viewExtent: number,
-            desiredSamplesPerViewExtent: number,
-        ): number | null;
-
-        /**
-         * Terrain height at a navigation position from the navigation
-         * tiles: the height, whether it is precise, and whether the
-         * answer is conclusive.
-         */
-        getSurfaceHeight(
-            coords: readonly number[],
-            lod: number | null,
-            storeStats?: boolean,
-        ): [number, boolean, boolean];
-
         getGeodesic(): MapCamera.Geodesic;
     };
 

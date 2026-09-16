@@ -226,7 +226,7 @@ See "Glue surface resolution" in the client usage section below.
 | Bit | Symbol | Meaning |
 |-----|--------|---------|
 | 0 | `geometryPresent` | tile has a renderable mesh |
-| 1 | `navtilePresent` | tile has a navtile (heightmap for navigation) |
+| 1 | `navtilePresent` | tile has a navtile; unread, the client does not use navtiles (see [nav-tiles.md](nav-tiles.md)) |
 | 2 | `applyTexelSize` | `texelSize` field is valid and should be used |
 | 3 | `applyDisplaySize` | `displaySize` field is valid and should be used |
 | 4 | `ulChild` | upper-left child tile exists |
@@ -260,14 +260,10 @@ equivalent. **Structural** is the preferred term and the only one the
 The client's operational test is the geometry bit alone
 (`MapMetanode.hasGeometry()`): the recursive draw traversal classifies
 a geometry-less node as `'structural'` coverage and renders nothing
-for it, and terrain height queries do not let a surface claim a
-coordinate through a purely structural path (see
-[nav-tiles.md](nav-tiles.md)). A structural metanode served by the
-tileserver additionally carries no navtile and no watertight flag —
-only child bits and a stored height range that bounds every descendant
-mesh, so client-side culling can decide the descent. The format itself
-does not forbid a navtile on a geometry-less node; where one exists,
-height queries use it.
+for it. A structural metanode served by the tileserver additionally
+carries no navtile and no watertight flag — only child bits and a
+stored height range that bounds every descendant mesh, so client-side
+culling can decide the descent.
 
 Unrelated sense: [reference-frames.md](reference-frames.md) speaks of
 the LOD 0 division node as a "routing switch" and of "empty routing
@@ -361,10 +357,8 @@ the physical bbox to account for globe curvature before culling.
 ### Navtile height range
 
 `node.minHeight` and `node.maxHeight` (int16, in navSRS units)
-bound the elevation range of the navtile. The draw system in
-`src/map/draw-tiles.js` passes these to the mesh shader as
-`uHeights.x` and `uHeights.y`. They are also used when
-constructing navtile cache keys.
+bound the elevation range of the navtile. The client parses them and
+the inspector's node info shows them; nothing else reads them.
 
 `minZ` and `maxZ` are in SDS and may differ from the int16 navSRS
 values.

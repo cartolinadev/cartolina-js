@@ -75,9 +75,6 @@ var MapStats = function(map) {
     this.octoNodes = 0;
     this.octoNodesMemSize = 0;
 
-    this.heightClass = 0;
-    this.heightLod = 0;
-    this.heightNode = 0;
     this.heightTerrain = 0;
     this.heightDelta = 0;
     this.debugStr = null;

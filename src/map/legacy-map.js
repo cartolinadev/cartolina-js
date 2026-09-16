@@ -618,14 +618,6 @@ Map.prototype.getGeodesicLinePoints = function(
 };
 
 
-Map.prototype.getSurfaceHeight = function(coords, precision) {
-
-    return this.measure.getSurfaceHeight(
-        coords,
-        this.measure.getOptimalHeightLodBySampleSize(coords, precision));
-};
-
-
 Map.prototype.getDistance = function(
     coords, coords2, includingHeights, usePublic) {
 

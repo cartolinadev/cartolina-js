@@ -70,7 +70,6 @@ var MapSurfaceTile = function(map, parent, id) {
     this.rasterTextures = {};
     this.updateBounds = true;
 
-    this.heightMap = null;
     this.drawCommands = [];
     this.imageryCredits = {};
     this.mapdataCredits = {};
@@ -114,7 +113,6 @@ MapSurfaceTile.prototype.kill = function() {
     this.lastSurface = null;
     this.lastState = null;
 
-    this.heightMap = null;
     this.drawCommands = [];
     this.imageryCredits = {};
     this.mapdataCredits = {};

@@ -915,8 +915,8 @@ class ConversionContext {
             credits: structuredClone(doc['credits'] ?? {}),
         };
 
-        const surfaceUrlFields = ['meshUrl', 'metaUrl', 'navUrl',
-            'normalsUrl', 'textureUrl'];
+        const surfaceUrlFields = ['meshUrl', 'metaUrl', 'normalsUrl',
+            'textureUrl'];
 
         for (const rawSurface of doc['surfaces'] as unknown[]) {
 
@@ -955,16 +955,17 @@ class ConversionContext {
     ): Record<string, unknown> {
 
         const supported = new Set([
-            'lodRange', 'tileRange', 'metaUrl', 'navUrl',
+            'lodRange', 'tileRange', 'metaUrl',
             'meshUrl', 'textureUrl', 'normalsUrl',
         ]);
 
         // Known surface fields that a 3D style has no place for: the
-        // id names the surface and becomes the style source id, and
-        // "2d" holds the delivery URLs of the legacy 2D client. A note
-        // about either says nothing about the document, so only a
-        // field outside this vocabulary earns one.
-        const known = new Set(['id', '2d']);
+        // id names the surface and becomes the style source id, "2d"
+        // holds the delivery URLs of the legacy 2D client, and navUrl
+        // the navigation tiles the client no longer reads. A note about
+        // any of them says nothing about the document, so only a field
+        // outside this vocabulary earns one.
+        const known = new Set(['id', '2d', 'navUrl']);
         const output: Record<string, unknown> = {};
 
         for (const [key, value] of Object.entries(definition)) {

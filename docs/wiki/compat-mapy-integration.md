@@ -16,7 +16,7 @@ Version 4 is the oldest binary metatile format the client parses. It stores
 division node coordinate system (SDS), independent of the int16 navSRS
 `minHeight`/`maxHeight` fields. See
 [surface-metatile.md](surface-metatile.md) for the supported range and
-[nav-tiles.md](nav-tiles.md) for the full navtile analysis.
+[nav-tiles.md](nav-tiles.md) for what navtiles were to the client.
 
 Current cartolina-js applications do not access a `cartolina.core()`
 factory object. They call `cartolina.map(options)`, which is now the
