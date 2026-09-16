@@ -507,6 +507,13 @@ eliminates a concept is better than one that models it more precisely.
   hypothetical future use.** Only the minimum complexity needed for the
   current task.
 
+- **Internal functions assume their input contracts are satisfied.**
+  Validate external input once, where it enters the library, when a
+  concrete failure mode justifies the check. Where a guard on an
+  internal interface is wanted, put a short internal assert there for
+  an early loud crash: `if (__DEV__ && !condition) throw new Error(...)`.
+  Otherwise, inputs on internal interfaces are trusted.
+
 - **Test URLs under test/urls.json shall render correctly after any code
   change.** Backward compatiblity needs to be preserved to make these
   URLs work.
@@ -1074,6 +1081,13 @@ value — a literal, an empty container, a fresh object that reads nothing
 else — belongs at the declaration. A value that reads a constructor
 argument or another field belongs in the constructor, with the
 declaration left bare.
+
+**A value that stamps a version is a generation.** A number that records
+which version of something a cache, a sample or a record was derived
+from is a generation and is named so (`generation`,
+`geometryExaggerationGeneration_`), never a counter or a stamp. The
+`counter` names in legacy code stay until the code around them is
+rewritten; do not add new ones.
 
 **A shared constant object is `Readonly<T>`.** Declare it as
 `const Name: Readonly<T> = { ... }` and let the type carry the
