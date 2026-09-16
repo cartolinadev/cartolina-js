@@ -67,15 +67,6 @@ class ElevationStore {
         sampleSet: ElevationStore.SampleSet,
     ): Promise<boolean> {
 
-        // sanity
-        if (!Number.isFinite(sampleSet.desiredGsd)
-                || sampleSet.desiredGsd < 0) {
-
-            return Promise.reject(new RangeError(
-                'updateTerrainSamples: desiredGsd must be finite and '
-                + 'non-negative.'));
-        }
-
         // disposed -> bail out
         if (this.disposedSampleSets_.has(sampleSet))
             return Promise.resolve(false);
@@ -91,11 +82,6 @@ class ElevationStore {
         if (this.resident_.size === 0) return Promise.resolve(false);
 
         const count = sampleSet.sampleHeight.length;
-
-        // positions are checked once per retained state; a store reset
-        // drops the state, so the next update checks them again
-        const validate = !this.sampleSetStates_.has(sampleSet);
-
         const state = this.sampleSetState(sampleSet, count);
         const refs = this.refs_.get(sampleSet)!;
 
@@ -118,10 +104,8 @@ class ElevationStore {
         state.updateGeneration = this.nextGeneration_;
 
         let resolve!: (changed: boolean) => void;
-        let reject!: (reason: unknown) => void;
-        const promise = new Promise<boolean>((settle, fail) => {
+        const promise = new Promise<boolean>((settle) => {
             resolve = settle;
-            reject = fail;
         });
 
         const update: SampleUpdate = {
@@ -129,7 +113,6 @@ class ElevationStore {
             refs,
             desiredGsd: sampleSet.desiredGsd,
             count,
-            validate,
             scanIndex: 0,
             nodeScans: new globalThis.Map(),
             lookups: [],
@@ -138,7 +121,6 @@ class ElevationStore {
             changed: false,
             promise,
             resolve,
-            reject,
             settled: false,
         };
 
@@ -679,14 +661,6 @@ class ElevationStore {
         // figures and tile paths it derives hold for every sample here.
         for (let index = update.scanIndex; index < end; index++) {
 
-            if (update.validate && !validPosition(sampleSet, index)) {
-
-                this.failUpdate(update, new TypeError(
-                    'updateTerrainSamples: every position must contain '
-                    + 'two finite numbers.'));
-                return;
-            }
-
             let node: MapDivisionNode;
 
             if (spatial) {
@@ -949,17 +923,6 @@ class ElevationStore {
         update.settled = true;
         this.updates_.delete(update.sampleSet);
         update.resolve(false);
-    }
-
-    private failUpdate(update: SampleUpdate, error: unknown): void {
-
-        if (update.settled) return;
-
-        update.settled = true;
-        this.updates_.delete(update.sampleSet);
-        this.sampleSetStates_.delete(update.sampleSet);
-        this.refs_.delete(update.sampleSet);
-        update.reject(error);
     }
 
     private settlePending(): void {
@@ -1236,9 +1199,6 @@ type SampleUpdate = {
     /** sample count when this update was accepted. */
     count: number;
 
-    /** whether every position must be checked this scan */
-    validate: boolean;
-
     /** how far into the sample set preparation has scanned */
     scanIndex: number;
 
@@ -1261,7 +1221,6 @@ type SampleUpdate = {
     /** the promise returned by update and its resolution funcs */
     promise: Promise<boolean>;
     resolve: (changed: boolean) => void;
-    reject: (reason: unknown) => void;
 
     /** whether the promise has settled, guarding against settling it
      * twice from separate completion paths */
@@ -1347,25 +1306,6 @@ function sameContent(
         if (first.rigs[index] !== second.rigs[index]) return false;
 
     return true;
-}
-
-
-function validPosition(
-    sampleSet: ElevationStore.SampleSet,
-    index: number,
-): boolean {
-
-    if (sampleSet.coordinateSpace === 'spatial-division')
-        return sampleSet.positions.length % 2 === 0
-            && Number.isFinite(sampleSet.positions[index * 2])
-            && Number.isFinite(sampleSet.positions[index * 2 + 1]);
-
-    const value = sampleSet.positions[index];
-
-    return Array.isArray(value)
-        && value.length >= 2
-        && Number.isFinite(value[0])
-        && Number.isFinite(value[1]);
 }
 
 

@@ -3,6 +3,17 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — Input checks at the library boundary
+
+The gsd and position checks of terrain sample registration move from
+`Map` to `Viewer`, where application input enters, and the elevation
+store's own repeat of them goes, with the `validate` scan and the
+rejecting promise path it needed. Internal interfaces trust their
+inputs. On `Map` the registration is `registerSamples`,
+`releaseRegisteredSamples` and `registeredSamples_`, so it no longer
+reads as a sibling of `updateTerrainSamples`, which refreshes a set the
+caller drives itself.
+
 ## 2026-09-15 — Probes: the elevation pass reaches registered positions
 
 Heights for registered positions the view does not see, without

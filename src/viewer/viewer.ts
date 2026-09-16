@@ -697,6 +697,7 @@ class Viewer {
      *   of the reference frame's spatial division; zero asks for the
      *   finest terrain there is
      * @returns the registered set, read synchronously
+     * @throws on a non-finite gsd or position
      */
     registerTerrainSamples(
         positions: readonly (readonly [number, number])[],
@@ -704,7 +705,18 @@ class Viewer {
     ): Map.TerrainSamples {
 
         this.assertAlive();
-        return this.map_.registerTerrainSamples(positions, desiredGsd);
+
+        if (!Number.isFinite(desiredGsd) || desiredGsd < 0)
+            throw new RangeError('registerTerrainSamples: desiredGsd must '
+                + 'be finite and non-negative.');
+
+        for (const position of positions)
+            if (!Number.isFinite(position[0])
+                    || !Number.isFinite(position[1]))
+                throw new TypeError('registerTerrainSamples: every '
+                    + 'position must contain two finite numbers.');
+
+        return this.map_.registerSamples(positions, desiredGsd);
     }
 
     /** Releases a set from `registerTerrainSamples`.
@@ -712,7 +724,7 @@ class Viewer {
     releaseTerrainSamples(samples: Map.TerrainSamples): void {
 
         this.assertAlive();
-        this.map_.releaseTerrainSamples(samples);
+        this.map_.releaseRegisteredSamples(samples);
     }
 
     /**

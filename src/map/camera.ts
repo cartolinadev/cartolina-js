@@ -855,8 +855,8 @@ class MapCamera {
             return;
         }
 
-        if (current) this.map_.releaseTerrainSamples(current);
-        this.samples_ = this.map_.registerTerrainSamples(
+        if (current) this.map_.releaseRegisteredSamples(current);
+        this.samples_ = this.map_.registerSamples(
             positions, desiredGsd);
     }
 

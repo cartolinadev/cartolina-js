@@ -1375,40 +1375,29 @@ class Map {
      * @param desiredGsd ground sample distance asked for, in the units
      *   of the reference frame's spatial division; zero asks for the
      *   finest terrain there is
-     * @throws on a non-finite gsd or position
      */
-    registerTerrainSamples(
+    registerSamples(
         positions: readonly ElevationStore.Position[],
         desiredGsd: number,
     ): Map.TerrainSamples {
 
         this.assertAlive();
 
-        if (!Number.isFinite(desiredGsd) || desiredGsd < 0)
-            throw new RangeError('registerTerrainSamples: desiredGsd must '
-                + 'be finite and non-negative.');
-
-        for (const position of positions)
-            if (!Number.isFinite(position[0])
-                    || !Number.isFinite(position[1]))
-                throw new TypeError('registerTerrainSamples: every '
-                    + 'position must contain two finite numbers.');
-
         const samples = new ElevationStore.GeographicSampleSet(
             positions.map(([x, y]) => [x, y]), desiredGsd);
 
-        this.terrainSamples_.push(samples);
+        this.registeredSamples_.push(samples);
         return samples;
     }
 
     /** Stops updating a registered set; its arrays keep their last
      * values. Ignores a set that is not registered. */
-    releaseTerrainSamples(samples: Map.TerrainSamples): void {
+    releaseRegisteredSamples(samples: Map.TerrainSamples): void {
 
-        const index = this.terrainSamples_.indexOf(samples);
+        const index = this.registeredSamples_.indexOf(samples);
         if (index === -1) return;
 
-        this.terrainSamples_.splice(index, 1);
+        this.registeredSamples_.splice(index, 1);
         this.elevationStore_?.disposeTerrainSamples(samples);
     }
 
@@ -1416,7 +1405,7 @@ class Map {
      * Updates a retained terrain sample set in place.
      *
      * @internal The geodata heightcoding jobs drive their own sets;
-     *   applications register theirs through `registerTerrainSamples`.
+     *   applications register theirs through `registerSamples`.
      */
     updateTerrainSamples(
         sampleSet: ElevationStore.SampleSet,
@@ -1515,7 +1504,7 @@ class Map {
 
         // Every registered set asks every tick; the store's per-set
         // interval makes a settled one cost one scan per interval.
-        for (const samples of this.terrainSamples_)
+        for (const samples of this.registeredSamples_)
             void store.updateTerrainSamples(samples);
 
         store.update();
@@ -1527,7 +1516,7 @@ class Map {
 
         const legacyMap = this.map!;
 
-        const probeInterest = store.probeInterest(this.terrainSamples_);
+        const probeInterest = store.probeInterest(this.registeredSamples_);
 
         this.withSelectionCamera(() => {
 
@@ -1819,7 +1808,7 @@ class Map {
 
         // the store's units belong to this map's reference frame
         this.disposeElevationStore();
-        this.terrainSamples_.length = 0;
+        this.registeredSamples_.length = 0;
 
         this.map.kill();
         this.map = null;
@@ -2171,9 +2160,9 @@ class Map {
      */
     private elevationStore_: ElevationStore | null = null;
 
-    /** The terrain sample sets registered through
-     * `registerTerrainSamples`, updated every tick. */
-    private terrainSamples_: ElevationStore.GeographicSampleSet[] = [];
+    /** The terrain sample sets registered through `registerSamples`,
+     * updated every tick. */
+    private registeredSamples_: ElevationStore.GeographicSampleSet[] = [];
 
     /**
      * Legacy map currently being populated by the style loader.
@@ -2414,7 +2403,7 @@ namespace Map {
     export type AltitudeRef = MapCamera.AltitudeRef;
 
     /**
-     * A terrain sample set registered through `registerTerrainSamples`:
+     * A terrain sample set registered through `registerSamples`:
      * its positions and requested gsd, and the store-written heights,
      * gsds, `settled` flag and `generation` counter. Positions and
      * heights are navigation space: on a geocentric frame, longitude and
