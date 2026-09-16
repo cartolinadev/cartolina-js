@@ -23,7 +23,8 @@ var Inspector = function(core) {
 
     this.shakeCamera = false; 
     this.drawRadar = false;
-    this.radarSamples = null;
+    this.radarSets = [];
+    this.radarCells = null;
     this.radarKey = null;
     this.debugValue = 0;
     this.measureMode = false;
@@ -148,9 +149,11 @@ Inspector.prototype.onMapUpdate = function() {
 
     var renderer = this.core.renderer, i, li, j, lj, p;
     
-    if (!this.drawRadar && this.radarSamples) {
-        map.outerMap.releaseRegisteredSamples(this.radarSamples);
-        this.radarSamples = null;
+    if (!this.drawRadar && this.radarSets.length) {
+        for (i = 0, li = this.radarSets.length; i < li; i++)
+            map.outerMap.releaseRegisteredSamples(this.radarSets[i]);
+        this.radarSets = [];
+        this.radarCells = null;
         this.radarKey = null;
     }
 
@@ -162,7 +165,10 @@ Inspector.prototype.onMapUpdate = function() {
 
         // the grid's cells are registered terrain samples, one per cell
         // at the cell's own resolution, placed anew when the center or
-        // the view extent moved
+        // the view extent moved. Every grid stays registered until a
+        // newer one is answered, so no answer is lost. The cells are
+        // drawn at the current center with the heights of the newest
+        // answered grid, which are at most a few frames behind
         var key = camera.center[0] + ' ' + camera.center[1] + ' '
             + camera.viewExtent;
 
@@ -182,17 +188,25 @@ Inspector.prototype.onMapUpdate = function() {
                 }
             }
 
-            if (this.radarSamples)
-                map.outerMap.releaseRegisteredSamples(this.radarSamples);
-
-            this.radarSamples = map.outerMap.registerSamples(cells, step);
+            this.radarSets.push(map.outerMap.registerSamples(cells, step));
+            this.radarCells = cells;
             this.radarKey = key;
         }
 
-        var heights = this.radarSamples.sampleHeight;
+        var sets = this.radarSets, answered = -1;
+
+        for (i = 0, li = sets.length; i < li; i++)
+            if (sets[i].generation > 0) answered = i;
+
+        for (i = 0; i < answered; i++)
+            map.outerMap.releaseRegisteredSamples(sets[i]);
+
+        if (answered > 0) sets.splice(0, answered);
+
+        var heights = sets[0].sampleHeight;
 
         for (i = 0, li = cbuffer.length; i < li; i++) {
-            var cell = this.radarSamples.probes[i];
+            var cell = this.radarCells[i];
 
             // a cell without a height yet is drawn on the datum
             var height = isNaN(heights[i]) ? 0 : heights[i];

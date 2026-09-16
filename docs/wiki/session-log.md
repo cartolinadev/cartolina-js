@@ -3,6 +3,15 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — The radar keeps its answered grid while the next one is pending
+
+The inspector's terrain radar released its grid the moment the center
+moved, which cancelled the store's readback, and the new grid had no
+heights for its first frames, so a panning radar drew flat on the
+datum. It now keeps every grid registered until a newer one is
+answered and draws the newest answered one, the way the camera keeps
+its sets.
+
 ## 2026-09-16 — Vertical exaggeration is named in full
 
 The camera's new members and their documentation said "exaggeration"
