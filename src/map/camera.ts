@@ -398,6 +398,17 @@ class MapCamera {
     }
 
     /**
+     * Whether the store has answered every segment probe at the
+     * requested resolution for the camera's current geometry: the one
+     * registered set is settled and no newer one is pending.
+     */
+    get terrainSettled(): boolean {
+
+        const sets = this.sampleSets_;
+        return sets.length === 1 && sets[0].settled;
+    }
+
+    /**
      * Accepts the terrain heights the store has answered for the segment
      * samples, and re-registers them when the geometry moved them. A
      * sample without an answer yet keeps the height last accepted for

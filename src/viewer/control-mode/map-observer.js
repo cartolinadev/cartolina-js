@@ -11,11 +11,13 @@ var ControlModeMapObserver = function(browser) {
     this.config = browser.config;
 
     this.coordsDeltas = [];
+    this.panning = false;
     this.orientationDeltas = [];
     this.viewExtentDeltas = [];
     this.northResetAnimation = false;
 
     this['drag'] = this.drag;
+    this['up'] = this.up;
     this['wheel'] = this.wheel;
     this['tick'] = this.tick;
     this['reset'] = this.reset;
@@ -78,6 +80,8 @@ ControlModeMapObserver.prototype.drag = function(event) {
 
         // panning follows the terrain: the first drag re-references
         // the altitude, the following ones move the center
+        this.panning = true;
+
         if (camera.altitudeRef == 'datum') {
             camera.setAltitudeRef('terrain');
             this.applyLimits();
@@ -184,6 +188,11 @@ ControlModeMapObserver.prototype.doubleclick = function(event) {
                 {'mode' : 'direct', 'maxDuration' : 2000 });
         }
     }
+};
+
+
+ControlModeMapObserver.prototype.up = function() {
+    this.panning = false;
 };
 
 
@@ -395,6 +404,19 @@ ControlModeMapObserver.prototype.updateDeltas = function(onlyLastPan, onlyLastRo
 
 ControlModeMapObserver.prototype.tick = function() {
     this.updateDeltas();
+
+    // a pan leaves the camera on the terrain reference; once the button
+    // is released, the inertia has run out and the terrain under the
+    // camera is settled, the altitude goes back to the datum, where a
+    // zoom cannot move it
+    var map = this.browser.getMap();
+    if (!map) return;
+
+    var camera = map.outerMap.camera;
+
+    if (camera.altitudeRef == 'terrain' && !this.panning
+            && this.coordsDeltas.length == 0 && camera.terrainSettled)
+        camera.setAltitudeRef('datum');
 };
 
 

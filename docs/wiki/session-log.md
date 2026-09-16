@@ -3,6 +3,15 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — The camera returns to the datum reference after a pan
+
+A drag puts the camera on the terrain altitude reference and nothing
+took it off, so a zoom after a pan moved the camera with every change
+of the requested terrain resolution. The map-observer control mode now
+sets the datum reference once the pan's inertia has run out and the
+camera's terrain probes are settled, which the camera reports as
+`terrainSettled`; the switch keeps the eye where it is.
+
 ## 2026-09-16 — A geographic sample set asks and reads in metres
 
 The store compared a requested gsd with the nominal spacing of a node's
