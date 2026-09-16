@@ -282,20 +282,20 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
     // we trust the claims surfaces make about their level of detail and
     // coverage, this also prevents force decent to surface that have geometry
     // available only on finer LODs. A surface fits when the pass does
-    // not want it finer. A node without geometry has no texel size and
-    // never fits.
+    // not want it finer.
     let hasWatertightFit = false;
+
+    // the pass's answer per surface, kept for the backtrack draw
+    const wantsFiner: boolean[] = [];
 
     for (const entry of active) {
 
         const node = entry.tile.metanode!;
-        const wantsFiner = descent.wantsFiner(entry.tile, node);
+        const finer = descent.wantsFiner(entry.tile, node);
 
-        if (node.hasChildren() && wantsFiner) shouldDescend = true;
-
-        if (node.watertight && !wantsFiner
-                && entry.tile.texelSize !== Infinity)
-            hasWatertightFit = true;
+        wantsFiner.push(finer);
+        if (node.hasChildren() && finer) shouldDescend = true;
+        if (node.watertight && !finer) hasWatertightFit = true;
     }
 
     // Process children if applicable. We descend if an active surface can
@@ -421,8 +421,7 @@ function traverseNode(context: NodeContext): NodeCoverageResult {
 
         const entry = active[i];
         const node = entry.tile.metanode!;
-        const naturalLeaf = !(node.hasChildren()
-            && descent.wantsFiner(entry.tile, node));
+        const naturalLeaf = !(node.hasChildren() && wantsFiner[i]);
 
         const readiness = naturalLeaf ? ReadinessFull : ReadinessFallback;
 

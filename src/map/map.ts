@@ -2037,10 +2037,7 @@ class Map {
     /** The descent of a pass that follows the selection camera. */
     private viewDescent(): ViewDescent {
 
-        return new ViewDescent(
-            this.selectionCamera,
-            this.map!.draw.texelSizeFit,
-            this.config.mapFallbackCadence);
+        return new ViewDescent(this.selectionCamera);
     }
 
     /**

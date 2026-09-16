@@ -20,20 +20,10 @@ import type { vec3 } from '../utils/math';
  */
 export class ViewDescent implements TerrainDescent {
 
-    /**
-     * @param selection the camera tiles are culled and sized against
-     * @param texelSizeFit the texel size at which a tile fits the view
-     * @param fallbackCadence every how many LODs a fallback fetches
-     */
-    constructor(
-        selection: MapCamera,
-        texelSizeFit: number,
-        fallbackCadence: number,
-    ) {
+    /** @param selection the camera tiles are culled and sized against */
+    constructor(selection: MapCamera) {
 
         this.eye = selection.geometry().eye;
-        this.texelSizeFit = texelSizeFit;
-        this.cadence = fallbackCadence;
     }
 
     culled(tile: MapSurfaceTile, node: MapMetanode): boolean {
@@ -55,21 +45,21 @@ export class ViewDescent implements TerrainDescent {
      */
     wantsFiner(tile: MapSurfaceTile, _node: MapMetanode): boolean {
 
-        if (tile.texelSize !== Infinity)
-            return tile.texelSize > this.texelSizeFit;
+        const config = tile.map.config;
 
-        const brake = tile.map.config.mapStructuralDescentBrake;
-        return tile.fallbackTexelSize > this.texelSizeFit * brake;
+        if (tile.texelSize !== Infinity)
+            return tile.texelSize > config.mapTexelSizeFit;
+
+        return tile.fallbackTexelSize
+            > config.mapTexelSizeFit * config.mapStructuralDescentBrake;
     }
 
     fallbackFetches(tile: MapSurfaceTile): boolean {
 
-        return tile.id[0] % this.cadence === 0;
+        return tile.id[0] % tile.map.config.mapFallbackCadence === 0;
     }
 
     private readonly eye: vec3;
-    private readonly texelSizeFit: number;
-    private readonly cadence: number;
 }
 
 export default ViewDescent;

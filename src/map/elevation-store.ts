@@ -208,13 +208,30 @@ class ElevationStore {
             for (const set of sets) {
 
                 const desired = Math.fround(set.desiredGsd);
+                const refs = this.refs_.get(set);
 
-                for (const position of set.positions) {
+                for (let index = 0; index < set.positions.length; index++) {
 
-                    const resolved = this.resolveGeographicPosition(position);
-                    if (!resolved) continue;
+                    // a position the lookups have resolved already is
+                    // read from their reference table
+                    let node: MapDivisionNode;
+                    let coords: readonly number[];
 
-                    const node = resolved.node;
+                    if (refs && refs.nodeIndex![index] >= 0) {
+
+                        node = refs.nodes![refs.nodeIndex![index]];
+                        coords = [refs.coordX![index], refs.coordY![index]];
+
+                    } else {
+
+                        const resolved = this.resolveGeographicPosition(
+                            set.positions[index]);
+                        if (!resolved) continue;
+
+                        node = resolved.node;
+                        coords = resolved.coords;
+                    }
+
                     const rootLod = node.id[0];
                     const rootGsd = Math.fround(
                         refFrame.getNodeGsd(node, rootLod, 256));
@@ -224,7 +241,7 @@ class ElevationStore {
                             + Math.floor(Math.log2(rootGsd / desired))));
 
                     const tile = refFrame.getNodeTileAt(
-                        node, resolved.coords, MaxUnitLod, [0, 0]);
+                        node, coords, MaxUnitLod, [0, 0]);
 
                     // the containing tile at every LOD, deepest first
                     let x = tile[1];
