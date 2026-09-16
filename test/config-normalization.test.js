@@ -34,7 +34,7 @@ test('normalization reports values the catalogue changes', () => {
         'mapElevationStoreGPUCache', -1);
     const alias = viewerConfig.normalizeConfigInput('rotate', 12);
     const accepted = viewerConfig.normalizeConfigInput(
-        'mapHeightcoding', 'store');
+        'mapHeightcoding', 'legacy');
 
     assert.deepStrictEqual(
         [
@@ -42,7 +42,7 @@ test('normalization reports values the catalogue changes', () => {
             invalid.effectiveValue,
             invalid.adjusted,
         ],
-        ['mapHeightcoding', 'legacy', true]);
+        ['mapHeightcoding', 'store', true]);
     assert.deepStrictEqual(
         [clamped.effectiveValue, clamped.adjusted], [0, true]);
     assert.deepStrictEqual(
@@ -68,14 +68,14 @@ test('URL configuration warns once for an unused value', () => {
                 + '&autoPan=1,nope',
         );
 
-        assert.strictEqual(options.mapHeightcoding, 'legacy');
+        assert.strictEqual(options.mapHeightcoding, 'store');
         assert.strictEqual(options.mapElevationStoreGPUCache, 48);
         assert.strictEqual(options.mapFlagLighting, true);
         assert.deepStrictEqual(options.autoPan, [1, 0]);
         assert.deepStrictEqual(warnings, [
             "Configuration value for 'mapHeightcoding' in "
                 + 'runtimeOptionsFromUrl() was not used; supplied "bs", '
-                + 'using "legacy".',
+                + 'using "store".',
             "Configuration value for 'mapFlagLighting' in "
                 + 'runtimeOptionsFromUrl() was not used; supplied "bs", '
                 + 'using true.',

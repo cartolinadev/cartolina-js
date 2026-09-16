@@ -592,12 +592,12 @@ const catalogue = {
      *  it. */
     mapElevationStoreGPUCache: num(0, MAX, 96, 'construction'),
 
-    /** Selects delivered legacy or elevation-store geodata heights.
+    /** Selects elevation-store or delivered legacy geodata heights.
      *  Read once at construction. */
     mapHeightcoding: spec({
-        produce: (): 'legacy' | 'store' => 'legacy',
+        produce: (): 'legacy' | 'store' => 'store',
         normalize: (value): 'legacy' | 'store' =>
-            value === 'store' ? 'store' : 'legacy',
+            value === 'legacy' ? 'legacy' : 'store',
         urlKind: 'string',
         visibility: 'construction',
     }),

@@ -3,6 +3,12 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — Elevation-store heightcoding is the default
+
+`mapHeightcoding` defaults to `store`: geodata takes its heights from
+the elevation store unless a viewer asks for the tileserver's
+delivered heights with `legacy`.
+
 ## 2026-09-16 — The navigation tile code is gone
 
 Nothing read navigation tiles any more: the camera, the conversions,

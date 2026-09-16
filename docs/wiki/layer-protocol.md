@@ -65,7 +65,7 @@ treats the set as unordered and ignores names it does not know.
 
 | capability | advertised when | server answer |
 |---|---|---|
-| `heightcoding.client` | `mapHeightcoding: 'store'` | `url` carries `nohtc`: planar tiles, no server heightcoding |
+| `heightcoding.client` | `mapHeightcoding: 'store'`, the default | `url` carries `nohtc`: planar tiles, no server heightcoding |
 | `format.mvt` | `mapVectorTilesMvt` (default on) with `mapHeightcoding: 'store'` and the worker fetch | `url` names `.pbf` tiles: Mapbox vector tiles; requires `heightcoding.client`, otherwise HTTP 400 |
 
 The negotiation is one round: the client asks once, the server answers

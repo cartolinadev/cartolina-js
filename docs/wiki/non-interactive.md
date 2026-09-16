@@ -146,8 +146,7 @@ viewer.convertCoordsFromNavToCanvas(navPos);
 
 A vector overlay is a source (the data) plus a layer (the styling):
 `addSource` registers the geodata, `addLayer` draws it. A `'float'`
-line is heightcoded from the rendered terrain when
-`mapHeightcoding: 'store'` is set on the viewer.
+line is heightcoded from the rendered terrain.
 
 ```js
 viewer.ready.then(async () => {
