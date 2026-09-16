@@ -1,6 +1,6 @@
 {
   "name": "cartolina-js",
-  "version": "2.60.57-feature_camera_model.6bd37604",
+  "version": "2.60.62-feature_camera_model.1af7b19f",
   "description": "A 3D terrain cartography engine",
   "main": "src/viewer/index.ts",
   "exports": {

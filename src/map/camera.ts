@@ -387,16 +387,6 @@ class MapCamera {
     }
 
     /**
-     * The terrain sample set the camera keeps registered with the map:
-     * `SampleCount + 1` positions on the segment from the center, at
-     * index 0, to the eye's footprint. Null before the first tick.
-     */
-    get terrainSamples(): Map.TerrainSamples | null {
-
-        return this.samples_;
-    }
-
-    /**
      * Samples the terrain height under the center and accepts it, and
      * re-registers the segment samples when the geometry moved them.
      * Called once per map tick before the frame is drawn; a changed
@@ -585,10 +575,11 @@ class MapCamera {
     // Private
     // -----------------------------------------------------------------
 
-    /** Forgets the cached geometry. */
+    /** Forgets the cached geometry; the registered samples follow it. */
     private invalidate(): void {
 
         this.geometry_ = null;
+        this.samplesStale_ = true;
     }
 
     /**
@@ -776,13 +767,20 @@ class MapCamera {
             + (definition.altitudeRef === 'terrain'
                 ? this.terrainAltitude_ : 0);
 
-        const positions = this.segmentPositions(count);
+        const geometry = this.geometry;
+        const convert = this.legacyMap().convert;
         const samples: ClearanceSample[] = [];
 
         for (let index = 0; index <= count; index++) {
 
             const fraction = index / count;
-            const sample = this.sampleTerrain(positions[index]);
+
+            // the footprint lies on the chord from the center to the eye
+            const point = axpby(1 - fraction, geometry.center,
+                fraction, geometry.eye);
+            const [sampleX, sampleY] = convert.convertCoords(
+                point, 'physical', 'navigation');
+            const sample = this.sampleTerrain([sampleX, sampleY]);
             const terrain = sample[0];
 
             if (!sample[2]) return null;
@@ -808,56 +806,33 @@ class MapCamera {
     }
 
     /**
-     * Navigation-SRS positions of `count + 1` points on the chord from
-     * the center to the eye, index 0 at the center and index `i` at
-     * the fraction `i / count` of the way; the eye's footprint is the
-     * last.
+     * Registers the segment samples anew whenever the geometry changed:
+     * `SampleCount + 1` positions on the chord from the center, at index
+     * 0, to the eye, the last being the eye's footprint.
      */
-    private segmentPositions(count: number): [number, number][] {
+    private updateSamples(): void {
+
+        if (this.samples_ && !this.samplesStale_) return;
 
         const geometry = this.geometry;
         const convert = this.legacyMap().convert;
         const positions: [number, number][] = [];
 
-        for (let index = 0; index <= count; index++) {
+        for (let index = 0; index <= SampleCount; index++) {
 
-            const fraction = index / count;
+            const fraction = index / SampleCount;
             const point = axpby(1 - fraction, geometry.center,
                 fraction, geometry.eye);
-            const navigation = convert.convertCoords(
-                point, 'physical', 'navigation') as math.vec3;
+            const [sampleX, sampleY] = convert.convertCoords(
+                point, 'physical', 'navigation');
 
-            positions.push([navigation[0], navigation[1]]);
+            positions.push([sampleX, sampleY]);
         }
 
-        return positions;
-    }
-
-    /**
-     * Keeps the registered segment samples at the current geometry:
-     * a moved segment replaces the set, a changed view extent alone
-     * changes the requested gsd of the existing one.
-     */
-    private updateSamples(): void {
-
-        const geometry = this.geometry;
-        if (this.samples_ && this.samplesGeometry_ === geometry) return;
-
-        this.samplesGeometry_ = geometry;
-
-        const positions = this.segmentPositions(SampleCount);
-        const desiredGsd = this.sampleGsd();
-        const current = this.samples_;
-
-        if (current && samePositions(current.positions, positions)) {
-
-            current.desiredGsd = desiredGsd;
-            return;
-        }
-
-        if (current) this.map_.releaseRegisteredSamples(current);
+        if (this.samples_) this.map_.releaseRegisteredSamples(this.samples_);
         this.samples_ = this.map_.registerSamples(
-            positions, desiredGsd);
+            positions, this.sampleGsd());
+        this.samplesStale_ = false;
     }
 
     /**
@@ -922,10 +897,10 @@ class MapCamera {
 
     private terrainAltitude_ = 0;
 
-    /** The registered segment samples, and the geometry they were
-     * placed from. */
+    /** The registered segment samples, and whether the geometry moved
+     * since they were placed. */
     private samples_: Map.TerrainSamples | null = null;
-    private samplesGeometry_: MapCamera.Geometry | null = null;
+    private samplesStale_ = true;
 
     private geometry_: MapCamera.Geometry | null = null;
     private geometryExaggeration_ = -1;
@@ -970,22 +945,6 @@ function axpby(
 ): math.vec3 {
 
     return [a * x[0] + b * y[0], a * x[1] + b * y[1], a * x[2] + b * y[2]];
-}
-
-
-/** Whether two position lists are equal element for element. */
-function samePositions(
-    first: readonly (readonly [number, number])[],
-    second: readonly (readonly [number, number])[],
-): boolean {
-
-    if (first.length !== second.length) return false;
-
-    for (let index = 0; index < first.length; index++)
-        if (first[index][0] !== second[index][0]
-                || first[index][1] !== second[index][1]) return false;
-
-    return true;
 }
 
 
