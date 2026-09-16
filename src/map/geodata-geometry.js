@@ -70,7 +70,7 @@ MapGeodataGeometry.prototype.getRelationToCanvasPoint = function(index, screenX,
     var c1, cv, p, r = [0,0,0];
     var a, b, c, d, e, D, sc, tc, u, v, w;
 
-    c1 = this.map.outerMap.camera.geometry.eye;
+    c1 = this.map.outerMap.camera.geometry().eye;
     //cv = this.camera.vector;
 
     cv = this.renderer.getScreenRay(screenX, screenY);

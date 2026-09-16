@@ -31,7 +31,7 @@ export class ViewDescent implements TerrainDescent {
         fallbackCadence: number,
     ) {
 
-        this.eye = selection.geometry.eye;
+        this.eye = selection.geometry().eye;
         this.texelSizeFit = texelSizeFit;
         this.cadence = fallbackCadence;
     }

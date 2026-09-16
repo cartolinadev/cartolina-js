@@ -28,7 +28,7 @@ import type LegacyMap from './legacy-map';
  * projection parameters and the terrain height under the center: eye,
  * camera axes, distances, near and far planes, the view and projection
  * matrices and the frustum planes. It is cached and rebuilt on first
- * read after anything it depends on changes: the definition, the
+ * call after anything it depends on changes: the definition, the
  * projection parameters, an accepted terrain height, or vertical
  * exaggeration. The visibility and scale queries read it.
  *
@@ -415,20 +415,20 @@ class MapCamera {
     // -----------------------------------------------------------------
 
     /**
-     * The physical-SRS geometry of the view. Cached; a read after a
-     * change to the definition, the projection parameters, the accepted terrain
-     * height, or vertical exaggeration derives it again.
+     * The physical-SRS geometry of the view. Cached; a call after a
+     * change to the definition, the projection parameters, the accepted
+     * terrain height, or vertical exaggeration derives it again.
      */
-    get geometry(): MapCamera.Geometry {
+    geometry(): MapCamera.Geometry {
 
         // the exaggeration configuration is the one input the camera
-        // does not own; its version stamps the cache
-        const exaggeration = this.map_.verticalExaggeration;
+        // does not own; its generation stamps the cache
+        const ve = this.map_.verticalExaggeration;
 
         if (!this.geometry_
-                || this.geometryExaggeration_ !== exaggeration.counter) {
+                || this.geometryVeGeneration_ !== ve.counter) {
 
-            this.geometryExaggeration_ = exaggeration.counter;
+            this.geometryVeGeneration_ = ve.counter;
             this.geometry_ = Object.freeze(this.derive());
         }
 
@@ -473,7 +473,7 @@ class MapCamera {
      */
     ndcUnitPerViewUnitAtDistance(distance: number): number {
 
-        const geometry = this.geometry;
+        const geometry = this.geometry();
 
         // an orthographic projection scales every depth alike
         if (this.projection_.ortho) return geometry.projection[0];
@@ -499,7 +499,7 @@ class MapCamera {
      */
     pointsVisible(points: ArrayLike<number>, shift?: math.vec3): boolean {
 
-        const planes = this.geometry.frustumPlanes;
+        const planes = this.geometry().frustumPlanes;
         const [sx, sy, sz] = shift ?? [0, 0, 0];
 
         for (let i = 0; i < 6; i++) {
@@ -546,7 +546,7 @@ class MapCamera {
             p[2] = j & 1 ? maxZ : minZ;
         }
 
-        const planes = this.geometry.frustumPlanes;
+        const planes = this.geometry().frustumPlanes;
 
         for (let i = 0; i < 6; i++) {
 
@@ -767,7 +767,7 @@ class MapCamera {
             + (definition.altitudeRef === 'terrain'
                 ? this.terrainAltitude_ : 0);
 
-        const geometry = this.geometry;
+        const geometry = this.geometry();
         const convert = this.legacyMap().convert;
         const samples: ClearanceSample[] = [];
 
@@ -814,7 +814,7 @@ class MapCamera {
 
         if (this.samples_ && !this.samplesStale_) return;
 
-        const geometry = this.geometry;
+        const geometry = this.geometry();
         const convert = this.legacyMap().convert;
         const positions: [number, number][] = [];
 
@@ -903,7 +903,7 @@ class MapCamera {
     private samplesStale_ = true;
 
     private geometry_: MapCamera.Geometry | null = null;
-    private geometryExaggeration_ = -1;
+    private geometryVeGeneration_ = -1;
     private geodesic_: MapCamera.Geodesic | null = null;
 }
 

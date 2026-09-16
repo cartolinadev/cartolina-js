@@ -393,10 +393,10 @@ MapGeodataView.prototype.draw = function(cameraPos) {
             var mv = group.mv;
             var mtmp = mvp;
 
-            mat4.multiply(renderer.mapCamera.geometry.modelview32,
+            mat4.multiply(renderer.mapCamera.geometry().modelview32,
                 this.getWorldMatrix(group.bbox, cameraPos, mtmp), mv);
 
-            var proj = renderer.mapCamera.geometry.projection32;
+            var proj = renderer.mapCamera.geometry().projection32;
             mat4.multiply(proj, mv, mvp);
 
             group.draw(mv, mvp, null, tiltAngle,

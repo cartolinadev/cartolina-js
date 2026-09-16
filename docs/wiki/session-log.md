@@ -3,6 +3,13 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — Camera geometry is a method
+
+`MapCamera.geometry` reads the vertical exaggeration and the selection
+camera, which the camera does not own, so by the getter rule it is a
+method; the exaggeration stamp on its cache is named as the generation
+it is.
+
 ## 2026-09-16 — Input checks at the library boundary
 
 The gsd and position checks of terrain sample registration move from

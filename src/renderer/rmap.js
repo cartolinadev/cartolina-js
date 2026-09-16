@@ -482,8 +482,8 @@ RendererRMap.prototype.addLineLabel = function(subjob, viewExtent) {
         r = (p[3] + (p2[3] - p[3]) * labelMorph)*sizeFactor*margin;
 
         pp = renderer.project2(pp,
-            renderer.mapCamera.geometry.mvp,
-            renderer.mapCamera.geometry.eye, true);
+            renderer.mapCamera.geometry().mvp,
+            renderer.mapCamera.geometry().eye, true);
 
         if (pp[0] > x2) x2 = pp[0];
         if (pp[1] > y2) y2 = pp[1];

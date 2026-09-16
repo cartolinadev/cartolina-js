@@ -858,7 +858,7 @@ GpuGroup.prototype.draw = function(mv, mvp, applyOrigin, tiltAngle, texelSize) {
         mvp = mvp2;
     }
 
-    var cameraPos = renderer.mapCamera.geometry.eye;
+    var cameraPos = renderer.mapCamera.geometry().eye;
     var jobZBuffer = renderer.jobZBuffer;
     var jobZBufferSize = renderer.jobZBufferSize;
     var jobZBuffer2 = renderer.jobZBuffer2;

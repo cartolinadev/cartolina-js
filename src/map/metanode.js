@@ -593,7 +593,7 @@ MapMetanode.prototype.drawBBox = function() {
         
     var bbox = this.bbox2;
     var buffer = this.map.draw.bboxBuffer;
-    var camPos = this.map.outerMap.camera.geometry.eye;
+    var camPos = this.map.outerMap.camera.geometry().eye;
     var renderer = this.map.renderer;
     var prog = renderer.progBBox2;
 
@@ -619,7 +619,7 @@ MapMetanode.prototype.drawBBox = function() {
     //var proj = renderer.camera.getProjectionMatrix();
     //mat4.multiply(proj, mv, mvp);
 
-    var mvp = renderer.mapCamera.geometry.mvp;
+    var mvp = renderer.mapCamera.geometry().mvp;
 
     prog.setMat4('uMVP', mvp);
 

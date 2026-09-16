@@ -339,7 +339,7 @@ class ElevationStore {
         // the pass's frame was set up from the selection camera
         const drawn = this.units_.rasterizeRig(
             rig,
-            this.map_.selectionCamera.geometry.eye,
+            this.map_.selectionCamera.geometry().eye,
             legacyMap.isGeocent,
             maskTexture);
 

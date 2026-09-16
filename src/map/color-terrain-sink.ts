@@ -51,7 +51,7 @@ export class ColorTerrainSink {
 
         const map = this.map;
         const legacyMap = this.legacyMap;
-        const eye = map.camera.geometry.eye;
+        const eye = map.camera.geometry().eye;
 
         // set render target
         map.renderer.gpu.setRenderTarget(this.target);

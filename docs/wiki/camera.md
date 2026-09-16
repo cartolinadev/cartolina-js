@@ -74,9 +74,9 @@ camera's scale query, which scales every depth alike in that case.
 
 ## Geometry
 
-`geometry` is the world-space derivation of the definition, the
+`geometry()` is the world-space derivation of the definition, the
 projection parameters and the accepted terrain height. It is cached
-and rebuilt on the first read after any of those change, or after the
+and rebuilt on the first call after any of those change, or after the
 vertical exaggeration configuration changes, so within a frame every
 reader sees the same values.
 

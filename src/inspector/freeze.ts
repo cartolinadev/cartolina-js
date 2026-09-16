@@ -138,7 +138,7 @@ export class FreezeMode {
             ? maxDepth * 1.1
             : this.referenceFrameExtent(map);
 
-        const apex = selection.geometry.eye.slice();
+        const apex = selection.geometry().eye.slice();
         const corners: [number, number][] = [
             [0, 0],
             [w, 0],
