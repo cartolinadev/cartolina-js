@@ -32,12 +32,13 @@ import type LegacyMap from './legacy-map';
  * projection parameters, an accepted terrain height, or vertical
  * exaggeration. The visibility and scale queries read it.
  *
- * The terrain height under the center is sampled by `update`, once per
- * map tick, which also keeps a terrain sample set registered with the
- * map for the segment from the center to the eye's footprint. A camera
- * obtained from `clone` keeps the heights and the projection parameters
- * it was cloned with and is never updated; freeze mode holds one as the
- * selection camera.
+ * The terrain heights come from the elevation store. The camera keeps a
+ * terrain sample set registered with the map for the segment from the
+ * center to the eye's footprint; `update`, once per map tick, accepts
+ * the heights the store has answered so far, the center's first. A
+ * camera obtained from `clone` keeps the heights and the projection
+ * parameters it was cloned with and is never updated; freeze mode holds
+ * one as the selection camera.
  */
 class MapCamera {
 
@@ -329,6 +330,7 @@ class MapCamera {
         copy.definition_ = this.definition;
         copy.projection_ = this.projection;
         copy.terrainAltitude_ = this.terrainAltitude_;
+        copy.terrainHeights_ = this.terrainHeights_.slice();
         return copy;
     }
 
@@ -387,22 +389,34 @@ class MapCamera {
     }
 
     /**
-     * Samples the terrain height under the center and accepts it, and
-     * re-registers the segment samples when the geometry moved them.
-     * Called once per map tick before the frame is drawn; a changed
-     * height marks the map dirty.
+     * Accepts the terrain heights the store has answered for the segment
+     * samples, and re-registers them when the geometry moved them. A
+     * sample without an answer yet keeps the height last accepted for
+     * it. Called once per map tick before the frame is drawn; a changed
+     * center height marks the map dirty.
      */
     update(): void {
 
-        const stats = this.legacyMap().stats;
-        const sample = this.sampleTerrain(this.definition_.center, true);
+        const samples = this.samples_;
+        const heights = this.terrainHeights_;
 
-        stats.heightTerrain = sample[0];
+        if (samples) {
+
+            for (let index = 0; index <= SampleCount; index++) {
+
+                const height = samples.sampleHeight[index];
+                if (!Number.isNaN(height)) heights[index] = height;
+            }
+        }
+
+        const stats = this.legacyMap().stats;
+
+        stats.heightTerrain = this.terrainAltitude_;
         stats.heightDelta = this.definition_.altitude;
 
-        if (sample[0] !== this.terrainAltitude_) {
+        if (!Number.isNaN(heights[0]) && heights[0] !== this.terrainAltitude_) {
 
-            this.terrainAltitude_ = sample[0];
+            this.terrainAltitude_ = heights[0];
             this.invalidate();
             this.legacyMap().markDirty();
         }
@@ -726,68 +740,31 @@ class MapCamera {
     }
 
     /**
-     * The terrain height at a navigation-SRS position at the resolution
-     * the view extent asks for.
-     *
-     * @returns geodetic height, whether it is precise, and whether the terrain
-     *   could answer conclusively
-     */
-    private sampleTerrain(
-        xy: readonly [number, number],
-        storeStats = false,
-    ): [number, boolean, boolean] {
-
-        const legacyMap = this.legacyMap();
-        const measure = legacyMap.measure;
-
-        const lod = measure.getOptimalHeightLod(xy,
-            this.definition_.viewExtent,
-            legacyMap.config.mapNavSamplesPerViewExtent);
-
-        return measure.getSurfaceHeight(xy, lod, storeStats);
-    }
-
-    /**
      * The eye's clearance above the terrain at `count + 1` pitches from
-     * straight down to the current pitch. Sample `index` is the eye's
-     * footprint at the fraction `index / count` of its horizontal offset
-     * from the center, and the pitch that puts it there.
+     * straight down to the current pitch, from the accepted heights of
+     * the segment samples. Sample `index` is the eye's footprint at the
+     * fraction `index / count` of its horizontal offset from the center,
+     * and the pitch that puts it there.
      *
-     * @returns the samples, or null when the terrain could not answer
-     *   for one of them
+     * @returns the samples, or null while one of them has no height yet
      */
     private sampleClearance(count: number): ClearanceSample[] | null {
 
         const definition = this.definition_;
-        const range = this.legacyMap().referenceFrame!.getGlobalHeightRange();
-
         const pitch = math.radians(definition.pitch);
         const viewDistance = this.viewDistance;
         const centerAltitude = definition.altitude
             + (definition.altitudeRef === 'terrain'
                 ? this.terrainAltitude_ : 0);
 
-        const geometry = this.geometry();
-        const convert = this.legacyMap().convert;
         const samples: ClearanceSample[] = [];
 
         for (let index = 0; index <= count; index++) {
 
             const fraction = index / count;
+            const terrain = this.terrainHeights_[index];
 
-            // the footprint lies on the chord from the center to the eye
-            const point = axpby(1 - fraction, geometry.center,
-                fraction, geometry.eye);
-            const [sampleX, sampleY] = convert.convertCoords(
-                point, 'physical', 'navigation');
-            const sample = this.sampleTerrain([sampleX, sampleY]);
-            const terrain = sample[0];
-
-            if (!sample[2]) return null;
-
-            // reject samples outside the reference frame terrain range so
-            // the tilt clamp only runs on usable terrain data.
-            if (terrain < range[0] || terrain > range[1]) return null;
+            if (Number.isNaN(terrain)) return null;
 
             // the current pitch itself for the last sample; the pitch
             // whose footprint is at this fraction of the offset otherwise
@@ -836,26 +813,14 @@ class MapCamera {
     }
 
     /**
-     * The ground sample distance the segment samples ask for: the
-     * nominal gsd, at the center's spatial division node, of the LOD
-     * `sampleTerrain` reads the terrain at.
+     * The ground sample distance the segment samples ask for: a fraction
+     * of the view extent, coarse on purpose, so the camera follows the
+     * terrain's average and not every bump when it pans.
      */
     private sampleGsd(): number {
 
-        const legacyMap = this.legacyMap();
-        const refFrame = legacyMap.referenceFrame!;
-        const center = this.definition_.center;
-
-        const owner = refFrame.resolveSpatialDivisionNodes(
-            [center[0], center[1], 0])[0];
-        if (!owner) return 0;
-
-        // the LOD is computed at the node found above, so it exists
-        const lod = legacyMap.measure.getOptimalHeightLod(center,
-            this.definition_.viewExtent,
-            legacyMap.config.mapNavSamplesPerViewExtent)!;
-
-        return refFrame.getNodeGsd(owner.node, lod, 256);
+        return this.definition_.viewExtent
+            / this.legacyMap().config.mapNavSamplesPerViewExtent;
     }
 
     /** The geodesic of the navigation ellipsoid, created on first use. */
@@ -896,6 +861,9 @@ class MapCamera {
     };
 
     private terrainAltitude_ = 0;
+
+    /** The accepted heights of the segment samples, NaN until answered. */
+    private terrainHeights_ = new Float64Array(SampleCount + 1).fill(NaN);
 
     /** The registered segment samples, and whether the geometry moved
      * since they were placed. */

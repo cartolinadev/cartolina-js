@@ -117,16 +117,23 @@ reads the view camera.
 
 ## Terrain and constraints
 
-Once per tick the camera samples the terrain height under the center
-at the resolution the view extent asks for and accepts it before the
-frame is drawn, so the geometry is constant for the frame. A changed
-height marks the map dirty and fires `map-position-fixed-height-changed`.
+The terrain heights come from the elevation store. The camera keeps
+nine positions registered with the map, from the center to the eye's
+footprint, at a resolution of a quarter of the view extent: coarse on
+purpose, so a panning camera follows the terrain's average and not
+every bump. Once per tick, before the frame is drawn, the camera
+accepts the heights the store has answered so far, and a position
+without an answer keeps the height last accepted for it, so the
+geometry is constant for the frame and a moving camera never loses its
+height. A changed center height marks the map dirty and fires
+`map-position-fixed-height-changed`.
 
 `constrain` keeps the camera within the limits the browser configures:
 the view extent inside its range, the tilt within what the distance to
 the horizon allows far from the planet, and the eye clear of the
-terrain under it. The clearance rule samples the terrain along the
-segment from the center to the eye's footprint, each sample being the
-footprint of the eye at one pitch between straight down and the current
-one, and picks the least steep sampled pitch that clears the terrain by
-the required distance, interpolated between neighbouring samples.
+terrain under it. The clearance rule reads the accepted heights of
+the nine positions, each being the footprint of the eye at one pitch
+between straight down and the current one, and picks the least steep
+pitch that clears the terrain by the required distance, interpolated
+between neighbouring positions. While a position has no height yet the
+rule stands down.

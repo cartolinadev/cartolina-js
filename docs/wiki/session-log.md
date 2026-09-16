@@ -3,6 +3,18 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — The camera's terrain heights come from the elevation store
+
+The camera no longer reads navigation tiles. Its nine registered
+positions, from the center to the eye's footprint, are answered by the
+store, and each tick the camera accepts the heights answered so far,
+keeping the last accepted height for a position without one, so the
+clearance rule and the center height survive a pan during which the
+positions are registered anew every frame. A position without a height
+makes the clearance rule stand down, which replaces the tile reader's
+"answered" flag and the height-range gate. The requested resolution is
+the one navigation tiles gave, a quarter of the view extent.
+
 ## 2026-09-16 — Texel size fit read from the option
 
 `MapDraw` copied `mapTexelSizeFit` into a field at every pass and the
