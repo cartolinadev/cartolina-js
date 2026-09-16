@@ -1346,9 +1346,8 @@ class Map {
      * for the set's life; a moved probe requires a new registration.
      *
      * @param probes navigation-SRS positions, `[x, y]` each
-     * @param desiredGsd ground sample distance asked for, in the units
-     *   of the reference frame's spatial division; zero asks for the
-     *   finest terrain there is
+     * @param desiredGsd ground sample distance asked for, in metres;
+     *   zero asks for the finest terrain there is
      */
     registerSamples(
         probes: readonly ElevationStore.Position[],

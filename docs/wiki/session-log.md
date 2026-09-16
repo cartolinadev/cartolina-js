@@ -3,6 +3,22 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — A geographic sample set asks and reads in metres
+
+The store compared a requested gsd with the nominal spacing of a node's
+tiles, in the node's own units, and every geographic caller passed
+metres: the camera's quarter of the view extent came out 4.2 times too
+fine at Vinson Massif, where a Mercator metre is 0.2 m on the ground,
+and the pan followed four times the relief it was meant to. A
+geographic set now asks and reads in metres, converted per probe by
+the projection's scale factor at the probe, node units per ground
+metre in the direction PROJ's factors use, which the division node
+answers from a grid built on first use. This
+is the gate-1 conversion of RFC 13 restored; gate 2 had dropped it to
+pay for per-pass repetition that the reference table removed on its
+own. Spatial-division sets keep the nominal unit. `division-node.js`
+is TypeScript now, with the grid on the node.
+
 ## 2026-09-16 — The radar keeps its answered grid while the next one is pending
 
 The inspector's terrain radar released its grid the moment the center

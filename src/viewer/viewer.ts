@@ -688,9 +688,8 @@ class Viewer {
      * Release a set once it is no longer needed.
      *
      * @param probes `[lon, lat]` each
-     * @param desiredGsd ground sample distance asked for, in the units
-     *   of the reference frame's spatial division; zero asks for the
-     *   finest terrain there is
+     * @param desiredGsd ground sample distance asked for, in metres;
+     *   zero asks for the finest terrain there is
      * @returns the registered set, read synchronously
      * @throws on a non-finite gsd or probe
      */

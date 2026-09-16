@@ -212,15 +212,17 @@ class ElevationStore {
 
                 for (let index = 0; index < set.probes.length; index++) {
 
-                    // a position the lookups have resolved already is
-                    // read from their reference table
+                    // a probe the lookups have resolved already is read
+                    // from their reference table
                     let node: MapDivisionNode;
                     let coords: readonly number[];
+                    let scale: number;
 
                     if (refs && refs.nodeIndex![index] >= 0) {
 
                         node = refs.nodes![refs.nodeIndex![index]];
                         coords = [refs.coordX![index], refs.coordY![index]];
+                        scale = refs.scale![index];
 
                     } else {
 
@@ -230,15 +232,17 @@ class ElevationStore {
 
                         node = resolved.node;
                         coords = resolved.coords;
+                        scale = node.scaleFactor(coords);
                     }
 
                     const rootLod = node.id[0];
                     const rootGsd = Math.fround(
                         refFrame.getNodeGsd(node, rootLod, 256));
-                    const requested = desired === 0
+                    const nominal = nominalGsd(desired, scale);
+                    const requested = nominal === 0
                         ? MaxUnitLod
                         : Math.min(MaxUnitLod, Math.max(rootLod, rootLod
-                            + Math.floor(Math.log2(rootGsd / desired))));
+                            + Math.floor(Math.log2(rootGsd / nominal))));
 
                     const tile = refFrame.getNodeTileAt(
                         node, coords, MaxUnitLod, [0, 0]);
@@ -510,34 +514,27 @@ class ElevationStore {
 
         let scan = nodeScans.get(node);
 
-        // One node and one requested gsd give one start LOD, so every
-        // sample against this node shares the figures below. Every gsd is
-        // rounded to Float32 so a stored gsd compares equal to one derived
-        // again on the next scan.
+        // One node gives one root figure and one set of tile paths, shared
+        // by every sample against it. The gsd is rounded to Float32 so a
+        // stored gsd compares equal to one derived again on the next scan.
         if (!scan) {
 
             const rootLod = node.id[0];
             const rootGsd = Math.fround(
                 refFrame.getNodeGsd(node, rootLod, 256));
-            const desired = Math.fround(desiredGsd);
 
-            const idealLod = desired === 0
-                ? Infinity
-                : Math.max(rootLod, rootLod
-                    + Math.floor(Math.log2(rootGsd / desired)));
-
-            scan = {
-                rootLod,
-                rootGsd,
-                startLod: Math.min(idealLod, this.deepestLod_),
-                ladders: new globalThis.Map(),
-            };
-
+            scan = { rootLod, rootGsd, ladders: new globalThis.Map() };
             nodeScans.set(node, scan);
         }
 
+        // the start LOD is the sample's own, from its gsd in node units
         const rootLod = scan.rootLod;
-        const startLod = scan.startLod;
+        const desired = Math.fround(desiredGsd);
+        const idealLod = desired === 0
+            ? Infinity
+            : Math.max(rootLod, rootLod
+                + Math.floor(Math.log2(scan.rootGsd / desired)));
+        const startLod = Math.min(idealLod, this.deepestLod_);
         if (startLod < rootLod) return [];
 
         const uv = [0, 0];
@@ -714,6 +711,8 @@ class ElevationStore {
                     refs.nodeIndex![index] = internNode(refs, resolved.node);
                     refs.coordX![index] = resolved.coords[0];
                     refs.coordY![index] = resolved.coords[1];
+                    refs.scale![index] =
+                        resolved.node.scaleFactor(resolved.coords);
                 }
 
                 node = refs.nodes![refs.nodeIndex![index]];
@@ -723,7 +722,8 @@ class ElevationStore {
 
             const candidates = this.resolveUnits(
                 node, coords, refs.key[index], refs.generation[index],
-                update.desiredGsd, update.nodeScans);
+                nominalGsd(update.desiredGsd, refs.scale?.[index] ?? 1),
+                update.nodeScans);
 
             if (candidates && candidates.length > 0)
                 update.lookups.push({ update, index, candidates });
@@ -897,15 +897,18 @@ class ElevationStore {
         update.refs.generation[index] = candidate.unit.generation;
 
         // The GPU readback is already Float32 and the gsd is rounded to
-        // it, so a re-resolution to the same answer flags no change.
+        // it, so a re-resolution to the same answer flags no change. The
+        // gsd goes to the set in the set's unit: metres for a geographic
+        // set, the node's units for a spatial-division one.
         const heights = update.sampleSet.sampleHeight;
         const gsds = update.sampleSet.sampleGsd;
+        const gsd = Math.fround(
+            candidate.actualGsd / (update.refs.scale?.[index] ?? 1));
 
-        if (heights[index] !== height
-                || gsds[index] !== candidate.actualGsd) {
+        if (heights[index] !== height || gsds[index] !== gsd) {
 
             heights[index] = height;
-            gsds[index] = candidate.actualGsd;
+            gsds[index] = gsd;
             update.changed = true;
         }
     }
@@ -1155,8 +1158,9 @@ type UnitContent = {
  * over its coordinate order. The unit key and generation record the unit
  * that last answered each coordinate; -1 means none yet. A geographic set
  * also caches the node and node-SRS coordinate its projection resolved,
- * indexed into a small per-set node table; a spatial-division set reads
- * those from the set directly and leaves the geographic fields null. */
+ * indexed into a small per-set node table, and the projection's scale
+ * factor there; a spatial-division set reads those from the set directly
+ * and leaves the geographic fields null. */
 type SampleRefs = {
     key: Float64Array;
     generation: Int32Array;
@@ -1164,13 +1168,13 @@ type SampleRefs = {
     nodeIndex: Int32Array | null;
     coordX: Float64Array | null;
     coordY: Float64Array | null;
+    scale: Float32Array | null;
 };
 
 
 type NodeScan = {
     rootLod: number;
     rootGsd: number;
-    startLod: number;
     ladders: globalThis.Map<number, (Unit | null)[]>;
 };
 
@@ -1287,7 +1291,17 @@ function makeSampleRefs(
         nodeIndex: geographic ? new Int32Array(count).fill(-1) : null,
         coordX: geographic ? new Float64Array(count) : null,
         coordY: geographic ? new Float64Array(count) : null,
+        scale: geographic ? new Float32Array(count) : null,
     };
+}
+
+
+/** A requested gsd in the node's units, from the set's unit: a geographic
+ * set asks in metres, which the projection's scale factor at the probe
+ * converts; a spatial-division set asks in node units, scale factor 1. */
+function nominalGsd(desiredGsd: number, scale: number): number {
+
+    return desiredGsd * scale;
 }
 
 
@@ -1353,7 +1367,9 @@ namespace ElevationStore {
          * The store fills it; callers read it. */
         readonly sampleHeight: Float32Array;
 
-        /** Ground sample distance each resolved height was taken at. */
+        /** Ground sample distance each resolved height was taken at,
+         * in the set's unit: metres for a geographic set, the node's
+         * units for a spatial-division set, as `desiredGsd`. */
         readonly sampleGsd: Float32Array;
 
         /** True once every sample holds a finite height at the store's
@@ -1375,7 +1391,8 @@ namespace ElevationStore {
         }
     }
 
-    /** Geographic probes resolved by the store. */
+    /** Geographic probes resolved by the store; the gsd is in metres on
+     * the ground. */
     export class GeographicSampleSet extends
             SampleSetBase<readonly Position[]> {
 
@@ -1387,7 +1404,8 @@ namespace ElevationStore {
         }
     }
 
-    /** Packed probes in one spatial division node's SRS. */
+    /** Packed probes in one spatial division node's SRS; the gsd is the
+     * nominal spacing in that SRS's units. */
     export class SpatialDivisionSampleSet extends
             SampleSetBase<Float64Array> {
 

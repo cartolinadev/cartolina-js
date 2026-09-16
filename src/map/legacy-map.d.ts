@@ -242,6 +242,7 @@ export default class Map {
     getFreeLayer(id: string): FreeLayer | undefined;
     getNavigationSrs(): MapSrs;
     getPhysicalSrs(): MapSrs;
+    getMapsSrs(id: string): MapSrs;
     getSrsInfo(srsId: string): Record<string, unknown>;
     getReferenceFrame(): {
         id: string;
