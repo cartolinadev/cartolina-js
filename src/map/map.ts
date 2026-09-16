@@ -977,6 +977,14 @@ class Map {
             return;
         }
 
+        // the exaggeration the cameras derive their geometry with: the
+        // configuration's generation and the selection view extent
+        const generation = this.verticalExaggeration.counter;
+        const extent = this.selectionCamera.viewExtent;
+
+        this.camera.setExaggeration(generation, extent);
+        this.selectionCamera_?.setExaggeration(generation, extent);
+
         // First-load completion: fires once per map load.
         if (!this.mapLoadedFired_ && legacyMap.isReferenceFrameReady()) {
 
@@ -1678,7 +1686,7 @@ class Map {
         this.loadingMap_ = legacyMap;
 
         // the style loader's objects read the camera when constructed
-        this.camera_ = new MapCamera(this);
+        this.camera_ = new MapCamera(this, this.verticalExaggeration);
 
         try {
 

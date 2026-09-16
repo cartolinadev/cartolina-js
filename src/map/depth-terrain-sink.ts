@@ -49,7 +49,7 @@ export class DepthTerrainSink {
         this.map.renderer.gpu.setRenderTarget(this.target);
 
         // draw, from the camera the pass's frame was set up with
-        rig.drawDepth(this.map.renderer.mapCamera.geometry().eye, maskTexture);
+        rig.drawDepth(this.map.renderer.mapCamera.geometry.eye, maskTexture);
     }
 
     private readonly map: Map;

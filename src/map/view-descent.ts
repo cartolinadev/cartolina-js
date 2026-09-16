@@ -23,7 +23,7 @@ export class ViewDescent implements TerrainDescent {
     /** @param selection the camera tiles are culled and sized against */
     constructor(selection: MapCamera) {
 
-        this.eye = selection.geometry().eye;
+        this.eye = selection.geometry.eye;
     }
 
     culled(tile: MapSurfaceTile, node: MapMetanode): boolean {

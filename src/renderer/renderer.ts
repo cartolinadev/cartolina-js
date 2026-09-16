@@ -953,7 +953,7 @@ syncCameraState(): void {
 
     const map = this.map.legacyMap!;
     const camera = this.mapCamera;
-    const geometry = camera.geometry();
+    const geometry = camera.geometry;
 
     this.cameraTiltFator = Math.cos(math.radians(camera.pitch));
     this.cameraViewExtent = camera.viewExtent;
@@ -998,7 +998,7 @@ updateBuffers(viewExtent: number) {
     // map
     let map = this.map.legacyMap!;
     const camera = this.mapCamera;
-    const geometry = camera.geometry();
+    const geometry = camera.geometry;
 
     // one backing buffer, two typed views.
     const buf = new ArrayBuffer(UboFrameSize);
@@ -1209,7 +1209,7 @@ private calcEcefCamParams(): [math.mat4, math.mat4, math.vec3] {
     // as noted elsewhere, the renderer world coordinates are not
     // true physical world coordinates - they are translated relative to
     // camera center to avoid quantization errors. Hence this.
-    const geometry = this.mapCamera.geometry();
+    const geometry = this.mapCamera.geometry;
     const eye = geometry.eye;
 
     let view2ecef = mat4.translate(mat4.identity(mat4.create()), eye);
@@ -1666,7 +1666,7 @@ getScreenRay(
 ) {
     if (!this.mapCamera) return [0, 0, 1.0];
 
-    const geometry = this.mapCamera.geometry();
+    const geometry = this.mapCamera.geometry;
     const inputSize = this.coordinateSpaceSize(coordinateSpace);
     var x = (2.0 * screenX) / inputSize[0] - 1.0;
     var y = 1.0 - (2.0 * screenY) / inputSize[1];
@@ -1865,7 +1865,7 @@ hitTest(
  */
 recordHitmapCamera(): void {
 
-    const geometry = this.mapCamera.geometry();
+    const geometry = this.mapCamera.geometry;
     const position = geometry.eye;
 
     this.hitmapCamera = {

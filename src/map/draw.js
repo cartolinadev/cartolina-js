@@ -119,7 +119,7 @@ MapDraw.prototype.drawMonoliticGeodata = function(surface) {
 
     var selection = this.map.outerMap.selectionCamera;
     var visible = selection.bboxVisible(
-        surface.extents, selection.geometry().eye);
+        surface.extents, selection.geometry.eye);
 
     if (!visible) return;
 
@@ -163,7 +163,7 @@ MapDraw.prototype.drawMonoliticGeodata = function(surface) {
             }
 
             surface.monoGeodataView.draw(
-                this.map.outerMap.camera.geometry().eye);
+                this.map.outerMap.camera.geometry.eye);
         }
     }
 };

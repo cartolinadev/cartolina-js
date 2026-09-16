@@ -3,6 +3,15 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-16 — Camera geometry is a getter fed from the tick
+
+`Map.tick` tells the view camera and the frozen selection camera the
+generation of the vertical exaggeration configuration and the
+selection camera's view extent, so the geometry depends on camera
+state only and is a getter again, rebuilt on the first read after a
+change. A frozen selection, whose view extent the exaggeration
+follows, reaches the view camera's geometry from the next tick.
+
 ## 2026-09-16 — Coordinate conversions measure heights from the datum
 
 The public conversions and `getHitCoords` no longer take an altitude

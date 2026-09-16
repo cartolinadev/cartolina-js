@@ -51,7 +51,7 @@ MapConvert.prototype.getCameraSpaceCoords = function(coords) {
         coords[2], this.exaggerationExtent())];
 
     var worldPos = this.convertCoords(coords, 'navigation', 'physical');
-    var camPos = this.map.outerMap.camera.geometry().eye;
+    var camPos = this.map.outerMap.camera.geometry.eye;
     worldPos[0] -= camPos[0];
     worldPos[1] -= camPos[1];
     worldPos[2] -= camPos[2];
@@ -66,7 +66,7 @@ MapConvert.prototype.getCanvasCoords = function(
 
     var worldPos;
     if (physical) {
-        var camPos = this.map.outerMap.camera.geometry().eye;
+        var camPos = this.map.outerMap.camera.geometry.eye;
 
         if (!containsSE) {
             coords = this.renderer.transformPointBySE(
@@ -79,7 +79,7 @@ MapConvert.prototype.getCanvasCoords = function(
     }
 
     return this.renderer.project2(
-        worldPos, this.map.outerMap.camera.geometry().mvp);
+        worldPos, this.map.outerMap.camera.geometry.mvp);
 };
 
 

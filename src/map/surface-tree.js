@@ -136,7 +136,7 @@ MapSurfaceTree.prototype.drawSurfaceFit = function(shift) {
 
     var map = this.map;
     var node = tile.metanode;
-    var cameraPos = map.outerMap.selectionCamera.geometry().eye;
+    var cameraPos = map.outerMap.selectionCamera.geometry.eye;
 
     if (!tile.bboxVisible(tile.id, cameraPos, node)) {
         return;
@@ -420,7 +420,7 @@ MapSurfaceTree.prototype.processDrawBuffer = function(draw, drawTiles, cameraPos
                 // TODO noramlize by distance and tilt
 
                 p2 = node.diskPos;
-                p1 = renderer.mapCamera.geometry().eye;
+                p1 = renderer.mapCamera.geometry.eye;
                 camVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
                 length = vec3.normalize4(camVec);
                 tilt = -vec3.dot(camVec, node.diskNormal);
@@ -464,7 +464,7 @@ MapSurfaceTree.prototype.processDrawBuffer = function(draw, drawTiles, cameraPos
         } // for (i = drawBufferIndex - 1; i >= 0; i--)
     };
 
-    drawSelectedBuffer(map.outerMap.camera.geometry().eye);
+    drawSelectedBuffer(map.outerMap.camera.geometry.eye);
 
     if (scanExtents) {
         renderer.gridHmax = hmax;

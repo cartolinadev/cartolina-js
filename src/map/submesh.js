@@ -981,7 +981,7 @@ MapSubmesh.prototype.drawBBox = function(cameraPos) {
     var mvp = mat4.create();
     var mv = mat4.create();
 
-    var geometry = renderer.mapCamera.geometry();
+    var geometry = renderer.mapCamera.geometry;
     mat4.multiply(geometry.modelview, this.getWorldMatrix(cameraPos), mv);
 
     var proj = geometry.projection;

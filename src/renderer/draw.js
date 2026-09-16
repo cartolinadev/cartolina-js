@@ -64,7 +64,7 @@ RendererDraw.prototype.drawLineString = function(points, screenSpace, size, colo
 
         //var mvp = renderer.camera.getMvpMatrix();
         //var curSize = renderer.curSize;
-        var cameraPos = renderer.mapCamera.geometry().eye;
+        var cameraPos = renderer.mapCamera.geometry.eye;
 
         for (i = 0; i < totalPoints; i++) {
             p = points[i];
@@ -98,8 +98,8 @@ RendererDraw.prototype.drawLineString = function(points, screenSpace, size, colo
         prog.setMat4('uMVP', renderer.imageProjectionMatrix, depthOffset ? renderer.getZoffsetFactor(depthOffset) : null);
     } else {
         //depthOffset ? renderer.getZoffsetFactor(depthOffset) : null);
-        prog.setMat4('uMV', renderer.mapCamera.geometry().modelview32, null);
-        prog.setMat4('uProj', renderer.mapCamera.geometry().projection32, null);
+        prog.setMat4('uMV', renderer.mapCamera.geometry.modelview32, null);
+        prog.setMat4('uProj', renderer.mapCamera.geometry.projection32, null);
     }
 
     prog.setVec3('uScale', [(2 / renderer.curSize[0]), (2 / renderer.curSize[1]), size*0.5]);
@@ -741,13 +741,13 @@ RendererDraw.prototype.drawGpuJobs = function(viewExtent) {
                         var mv = mat4.create();
                         var group = renderCounter[3];
                         var bbox = group.bbox;
-                        var geoPos = renderer.mapCamera.geometry().eye;
+                        var geoPos = renderer.mapCamera.geometry.eye;
                     
                         var m = math.translationMatrix(bbox.min[0] - geoPos[0], bbox.min[1] - geoPos[1], bbox.min[2] - geoPos[2]);
                         mat4.multiply(
-                            renderer.mapCamera.geometry().modelview, m, mv);
+                            renderer.mapCamera.geometry.modelview, m, mv);
 
-                        var proj = renderer.mapCamera.geometry().projection;
+                        var proj = renderer.mapCamera.geometry.projection;
                         mat4.multiply(proj, mv, mvp);
 
                         job.mv = mv;
@@ -900,8 +900,8 @@ RendererDraw.prototype.processNoOverlap = function(renderer, job, pp, p1, p2, ca
               //  pp = renderer.project2(job.center2, job.mvp, [0,0,0]);
             //} else {
                 pp = renderer.project2(job.center2,
-                    renderer.mapCamera.geometry().mvp,
-                    renderer.mapCamera.geometry().eye, true);
+                    renderer.mapCamera.geometry.mvp,
+                    renderer.mapCamera.geometry.eye, true);
             //}
         }
 
@@ -948,7 +948,7 @@ RendererDraw.prototype.processNoOverlap = function(renderer, job, pp, p1, p2, ca
             } else {
                 if (l === null) {
                     p2 = job.center2;
-                    p1 = renderer.mapCamera.geometry().eye;
+                    p1 = renderer.mapCamera.geometry.eye;
                     camVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
                     l = vec3.length(camVec) + 0.0001;
                 }
@@ -969,7 +969,7 @@ RendererDraw.prototype.processNoOverlap = function(renderer, job, pp, p1, p2, ca
             if (renderer.config.mapFeaturesReduceFactor >= 1) { // prom / dists
                 if (l === null) {
                     p2 = job.center2;
-                    p1 = renderer.mapCamera.geometry().eye;
+                    p1 = renderer.mapCamera.geometry.eye;
                     camVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
                     l = vec3.length(camVec) + 0.0001;
                 }
@@ -1001,8 +1001,8 @@ RendererDraw.prototype.processNoOverlap = function(renderer, job, pp, p1, p2, ca
         if (reduce78) {
             if (!pp) {
                 pp = renderer.project2(job.center2,
-                    renderer.mapCamera.geometry().mvp,
-                    renderer.mapCamera.geometry().eye, true);
+                    renderer.mapCamera.geometry.mvp,
+                    renderer.mapCamera.geometry.eye, true);
             }
 
             job.lastSubJob = [job, stickShift, texture, files, color, pp, false];
@@ -1014,7 +1014,7 @@ RendererDraw.prototype.processNoOverlap = function(renderer, job, pp, p1, p2, ca
             if (renderer.config.mapFeaturesReduceFactor >= 1) { // prom / dists
                 if (l === null) {
                     p2 = job.center2;
-                    p1 = renderer.mapCamera.geometry().eye;
+                    p1 = renderer.mapCamera.geometry.eye;
                     camVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
                     l = vec3.length(camVec) + 0.0001;
                 }
@@ -1034,8 +1034,8 @@ RendererDraw.prototype.processNoOverlap = function(renderer, job, pp, p1, p2, ca
     if (job.hysteresis && job.id) {
         if (!pp) {
             pp = renderer.project2(job.center2,
-                renderer.mapCamera.geometry().mvp,
-                renderer.mapCamera.geometry().eye, true);
+                renderer.mapCamera.geometry.mvp,
+                renderer.mapCamera.geometry.eye, true);
         }
 
         job.lastSubJob = [job, stickShift, texture, files, color, pp];
@@ -1211,7 +1211,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
 
         if (flatShade) { 
             prog.setMat4('uMV', job.mv);
-            prog.setMat4('uProj', renderer.mapCamera.geometry().projection32,
+            prog.setMat4('uProj', renderer.mapCamera.geometry.projection32,
                 renderer.getZoffsetFactor(job.zbufferOffset));
             prog.setVec4('uColor', color);
         } else {
@@ -1422,7 +1422,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
 
             if (job.culling != 180) {
                 p2 = job.center2;
-                p1 = renderer.mapCamera.geometry().eye;
+                p1 = renderer.mapCamera.geometry.eye;
                 camVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
 
                 if (job.visibility) {
@@ -1473,7 +1473,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
             } else if (job.visibility) {
 
                 p2 = job.center2;
-                p1 = renderer.mapCamera.geometry().eye;
+                p1 = renderer.mapCamera.geometry.eye;
                 camVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
                 l = vec3.length(camVec);
 
@@ -1715,7 +1715,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
 
         if (job.culling != 180) {
             p2 = job.center2;
-            p1 = renderer.mapCamera.geometry().eye;
+            p1 = renderer.mapCamera.geometry.eye;
             camVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
 
             if (job.visibility) {
@@ -1766,7 +1766,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
         } else if (job.visibility) {
 
             p2 = job.center2;
-            p1 = renderer.mapCamera.geometry().eye;
+            p1 = renderer.mapCamera.geometry.eye;
             camVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
             l = vec3.length(camVec);
 
@@ -1844,7 +1844,7 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
 
                     if (!localTilt) {
                         p2 = job.center2;
-                        p1 = renderer.mapCamera.geometry().eye;
+                        p1 = renderer.mapCamera.geometry.eye;
                         camVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
                         vec3.normalize(camVec);
                         job.normal = [0,0,0];
@@ -1887,8 +1887,8 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
 
             //else if (s[2] != 0) {
                 pp = renderer.project2(job.center2,
-                    renderer.mapCamera.geometry().mvp,
-                    renderer.mapCamera.geometry().eye);
+                    renderer.mapCamera.geometry.mvp,
+                    renderer.mapCamera.geometry.eye);
                 pp[0] = Math.round(pp[0]);
                 pp[1] -= stickShift;
             //}
@@ -1916,8 +1916,8 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
             if (o) {
                 if (!pp) {
                     pp = renderer.project2(job.center2,
-                        renderer.mapCamera.geometry().mvp,
-                        renderer.mapCamera.geometry().eye);
+                        renderer.mapCamera.geometry.mvp,
+                        renderer.mapCamera.geometry.eye);
                 }
 
                 gpu.setState(hitmapRender ? renderer.lineLabelHitState : renderer.lineLabelState);
@@ -1940,8 +1940,8 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
         if (s[0] != 0 && s[2] != 0) {
             if (!pp) {
                 pp = renderer.project2(job.center2,
-                    renderer.mapCamera.geometry().mvp,
-                    renderer.mapCamera.geometry().eye);
+                    renderer.mapCamera.geometry.mvp,
+                    renderer.mapCamera.geometry.eye);
             }
 
             this.drawLineString([[pp[0], pp[1]+stickShift+s[7], pp[2]], [pp[0], pp[1]+s[7], pp[2]]], true, s[2], [s[3], s[4], s[5], s[6]], null, null, null, null, true);
@@ -1950,8 +1950,8 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
         /*if (dinfo) { //debug only
             if (!pp) {
                 pp = renderer.project2(job.center2,
-                    renderer.mapCamera.geometry().mvp,
-                    renderer.mapCamera.geometry().eye);
+                    renderer.mapCamera.geometry.mvp,
+                    renderer.mapCamera.geometry.eye);
             }
 
             var stmp = "" + dinfo[0].toFixed(0) + " " + dinfo[1].toFixed(0) + " " + dinfo[2].toFixed(0) + " " + dinfo[3].toFixed(0) + " " + dinfo[4].toFixed(0);
@@ -1963,8 +1963,8 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
         if (job.singleBuffer) {
             if (!pp) {
                 pp = renderer.project2(job.center2,
-                    renderer.mapCamera.geometry().mvp,
-                    renderer.mapCamera.geometry().eye);
+                    renderer.mapCamera.geometry.mvp,
+                    renderer.mapCamera.geometry.eye);
             }
 
             if (prog == renderer.progIcon) {
@@ -1983,8 +1983,8 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
 
                 if (job.updatePos) {
                     pp = renderer.project2(job.center2,
-                        renderer.mapCamera.geometry().mvp,
-                        renderer.mapCamera.geometry().eye);
+                        renderer.mapCamera.geometry.mvp,
+                        renderer.mapCamera.geometry.eye);
                     pp[1] -= stickShift;
                 }
 
@@ -2032,8 +2032,8 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
 
                 if (job.updatePos) {
                     pp = renderer.project2(job.center2,
-                        renderer.mapCamera.geometry().mvp,
-                        renderer.mapCamera.geometry().eye);
+                        renderer.mapCamera.geometry.mvp,
+                        renderer.mapCamera.geometry.eye);
                     pp[1] -= stickShift;
                 }
 
@@ -2168,7 +2168,7 @@ RendererDraw.prototype.drawGpuSubJob = function(gpu, gl, renderer, screenPixelSi
         /*
         if (job.culling != 180) {
             p2 = job.center2;
-            p1 = renderer.mapCamera.geometry().eye;
+            p1 = renderer.mapCamera.geometry.eye;
             var camVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
             vec3.normalize(camVec);
                 
@@ -2223,7 +2223,7 @@ RendererDraw.prototype.drawGpuSubJob = function(gpu, gl, renderer, screenPixelSi
 
                     if (!localTilt) {
                         p2 = job.center2;
-                        p1 = renderer.mapCamera.geometry().eye;
+                        p1 = renderer.mapCamera.geometry.eye;
                         camVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
                         vec3.normalize(camVec);
                         job.normal = [0,0,0];
@@ -2267,8 +2267,8 @@ RendererDraw.prototype.drawGpuSubJob = function(gpu, gl, renderer, screenPixelSi
 
              //else if (s[2] != 0) {
                 pp = renderer.project2(job.center2,
-                    renderer.mapCamera.geometry().mvp,
-                    renderer.mapCamera.geometry().eye);
+                    renderer.mapCamera.geometry.mvp,
+                    renderer.mapCamera.geometry.eye);
                 pp[0] = Math.round(pp[0]);
                 pp[1] -= stickShift;
             //}
@@ -2379,8 +2379,8 @@ RendererDraw.prototype.drawGpuSubJob = function(gpu, gl, renderer, screenPixelSi
 
             if (job.updatePos) {
                 pp = renderer.project2(job.center2,
-                    renderer.mapCamera.geometry().mvp,
-                    renderer.mapCamera.geometry().eye);
+                    renderer.mapCamera.geometry.mvp,
+                    renderer.mapCamera.geometry.eye);
                 pp[1] -= stickShift;
             }
 
@@ -2429,8 +2429,8 @@ RendererDraw.prototype.drawGpuSubJob = function(gpu, gl, renderer, screenPixelSi
 
             if (job.updatePos) {
                 pp = renderer.project2(job.center2,
-                    renderer.mapCamera.geometry().mvp,
-                    renderer.mapCamera.geometry().eye);
+                    renderer.mapCamera.geometry.mvp,
+                    renderer.mapCamera.geometry.eye);
                 pp[1] -= stickShift;
             }
 
@@ -2611,8 +2611,8 @@ RendererDraw.prototype.drawGpuSubJobLineLabel = function(gpu, gl, renderer, _, s
 
         if (!pp || job.updatePos) {
             pp = renderer.project2(job.center2,
-                renderer.mapCamera.geometry().mvp,
-                renderer.mapCamera.geometry().eye, true);
+                renderer.mapCamera.geometry.mvp,
+                renderer.mapCamera.geometry.eye, true);
         }
 
         var targetSize = job.labelSize * 0.5; 
@@ -2776,8 +2776,8 @@ RendererDraw.prototype.drawGpuSubJobLineLabel = function(gpu, gl, renderer, _, s
                 r = p[3] + (p2[3] - p[3]) * labelMorph;
 
                 pp = renderer.project2(pp,
-                    renderer.mapCamera.geometry().mvp,
-                    renderer.mapCamera.geometry().eye, true);
+                    renderer.mapCamera.geometry.mvp,
+                    renderer.mapCamera.geometry.eye, true);
                 this.drawCircle(pp, r*sizeFactor*margin, 1, [255, 0, 255, 255], null, null, null, null, null);
             }
 
@@ -2785,8 +2785,8 @@ RendererDraw.prototype.drawGpuSubJobLineLabel = function(gpu, gl, renderer, _, s
 
             if (!pp) {
                 pp = renderer.project2(job.center2,
-                    renderer.mapCamera.geometry().mvp,
-                    renderer.mapCamera.geometry().eye, true);
+                    renderer.mapCamera.geometry.mvp,
+                    renderer.mapCamera.geometry.eye, true);
             }
 
             this.drawCircle(pp, 8, 1, [255, 255, 0, 255], null, null, null, null, null);

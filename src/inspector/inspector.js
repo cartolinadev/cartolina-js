@@ -266,7 +266,7 @@ Inspector.prototype.drawFreezeFrustum = function() {
             this.core.renderer.drawFrustumPyramid(
                 this.freeze.frustumApex,
                 this.freeze.frustumBase,
-                legacyMap.outerMap.camera.geometry().eye);
+                legacyMap.outerMap.camera.geometry.eye);
         }
     }
 };

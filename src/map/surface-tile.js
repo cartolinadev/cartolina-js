@@ -399,7 +399,7 @@ MapSurfaceTile.prototype.bboxVisible = function(id, cameraPos, node) {
         if (node) {
             //if (true) {  //version with perspektive
             var p2 = node.diskPos;
-            var p1 = camera.geometry().eye;
+            var p1 = camera.geometry.eye;
             var rayVec = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
             var distance = vec3.normalize4(rayVec)
                 * Math.tan(math.radians(camera.fovy * 0.5));
@@ -586,7 +586,7 @@ MapSurfaceTile.prototype.getPixelSize = function(bbox, screenPixelSize, cameraPo
 
 MapSurfaceTile.prototype.getPixelSize3 = function(node, screenPixelSize) {
     var camera = this.map.outerMap.selectionCamera;
-    var geometry = camera.geometry();
+    var geometry = camera.geometry;
     var cameraDistance = geometry.eyeDistance;// * factor;
 
     //get angle between tile normal and the eye's geocentric normal
@@ -633,7 +633,7 @@ MapSurfaceTile.prototype.updateTexelSize = function() {
     var map = this.map;
     var draw = map.draw;
     var camera = map.outerMap.selectionCamera;
-    var geometry = camera.geometry();
+    var geometry = camera.geometry;
     var texelSizeFit = map.config.mapTexelSizeFit;
     var node = this.metanode;
     var cameraPos = geometry.eye;

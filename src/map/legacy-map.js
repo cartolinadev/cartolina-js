@@ -599,7 +599,7 @@ Map.prototype.convertCoordsFromNavToCameraSpace = function(pos) {
 
 Map.prototype.convertCoordsFromPhysToCameraSpace = function(pos) {
 
-    var p = this.outerMap.camera.geometry().eye;
+    var p = this.outerMap.camera.geometry.eye;
     return [pos[0] - p[0], pos[1] - p[1], pos[2] - p[2]];
 };
 
@@ -761,7 +761,7 @@ Map.prototype.getScreenDepth = function(
 
     if (useGeometricIntersection) {
 
-        var cameraPos = this.outerMap.camera.geometry().eye;
+        var cameraPos = this.outerMap.camera.geometry.eye;
         var ray = this.renderer.getScreenRay(
             screenX, screenY, coordinateSpace), a, d;
 
@@ -821,7 +821,7 @@ Map.prototype.getHitCoords = function(screenX, screenY) {
     var cameraSpaceCoords = this.renderer.hitTest(screenX, screenY);
 
     var fallbackUsed = false;
-    var cameraPos = this.outerMap.camera.geometry().eye;
+    var cameraPos = this.outerMap.camera.geometry.eye;
     var worldPos;
 
     var ray = cameraSpaceCoords[4], a, d;
@@ -1097,7 +1097,7 @@ Map.prototype.tickDeferredEvents = function() {
     if (this.clickEvent == null && this.hoverEvent == null) return;
 
     var renderer = this.renderer;
-    var geometry = renderer.mapCamera.geometry();
+    var geometry = renderer.mapCamera.geometry;
     var camPos = geometry.eye;
     var p, result;
 

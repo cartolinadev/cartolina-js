@@ -8,6 +8,7 @@ import { mat4, vec3, vec4 } from '../utils/matrix';
 import * as illumination from './illumination';
 import type Map from './map';
 import type LegacyMap from './legacy-map';
+import type VerticalExaggeration from './vertical-exaggeration';
 
 
 /**
@@ -25,12 +26,14 @@ import type LegacyMap from './legacy-map';
  * canvas, and whether the projection is orthographic.
  *
  * `geometry` is the physical-SRS derivation of the definition, the
- * projection parameters and the terrain height under the center: eye,
- * camera axes, distances, near and far planes, the view and projection
- * matrices and the frustum planes. It is cached and rebuilt on first
- * call after anything it depends on changes: the definition, the
- * projection parameters, an accepted terrain height, or vertical
- * exaggeration. The visibility and scale queries read it.
+ * projection parameters, the terrain height under the center and the
+ * vertical exaggeration: eye, camera axes, distances, near and far
+ * planes, the view and projection matrices and the frustum planes. It
+ * is cached and rebuilt on the first read after any of those changes.
+ * The exaggeration is the one input the camera does not own: `Map.tick`
+ * tells it the generation of the exaggeration configuration and the
+ * view extent the exaggeration follows, the selection camera's. The
+ * visibility and scale queries read the geometry.
  *
  * The terrain heights come from the elevation store. The camera keeps a
  * terrain sample set registered with the map for the segment from the
@@ -42,10 +45,14 @@ import type LegacyMap from './legacy-map';
  */
 class MapCamera {
 
-    /** @param map the map that owns the camera */
-    constructor(map: Map) {
+    /**
+     * @param map the map that owns the camera
+     * @param exaggeration the map's vertical exaggeration
+     */
+    constructor(map: Map, exaggeration: VerticalExaggeration) {
 
         this.map_ = map;
+        this.exaggeration_ = exaggeration;
     }
 
     // -----------------------------------------------------------------
@@ -325,12 +332,14 @@ class MapCamera {
      * and terrain heights. */
     clone(): MapCamera {
 
-        const copy = new MapCamera(this.map_);
+        const copy = new MapCamera(this.map_, this.exaggeration_);
 
         copy.definition_ = this.definition;
         copy.projection_ = this.projection;
         copy.terrainAltitude_ = this.terrainAltitude_;
         copy.terrainHeights_ = this.terrainHeights_.slice();
+        copy.exaggerationGeneration_ = this.exaggerationGeneration_;
+        copy.exaggerationExtent_ = this.exaggerationExtent_;
         return copy;
     }
 
@@ -429,23 +438,30 @@ class MapCamera {
     // -----------------------------------------------------------------
 
     /**
-     * The physical-SRS geometry of the view. Cached; a call after a
-     * change to the definition, the projection parameters, the accepted
-     * terrain height, or vertical exaggeration derives it again.
+     * Tells the camera the vertical exaggeration to derive the geometry
+     * with: the generation of the exaggeration configuration and the
+     * view extent its scale follows, the selection camera's. A change
+     * rebuilds the geometry on its next read.
      */
-    geometry(): MapCamera.Geometry {
+    setExaggeration(generation: number, viewExtent: number): this {
 
-        // the exaggeration configuration is the one input the camera
-        // does not own; its generation stamps the cache
-        const ve = this.map_.verticalExaggeration;
+        if (generation === this.exaggerationGeneration_
+                && viewExtent === this.exaggerationExtent_) return this;
 
-        if (!this.geometry_
-                || this.geometryVeGeneration_ !== ve.counter) {
+        this.exaggerationGeneration_ = generation;
+        this.exaggerationExtent_ = viewExtent;
+        this.invalidate();
+        return this;
+    }
 
-            this.geometryVeGeneration_ = ve.counter;
-            this.geometry_ = Object.freeze(this.derive());
-        }
+    /**
+     * The physical-SRS geometry of the view. Cached; a read after a
+     * change to the definition, the projection parameters, the accepted
+     * terrain height, or the exaggeration derives it again.
+     */
+    get geometry(): MapCamera.Geometry {
 
+        if (!this.geometry_) this.geometry_ = Object.freeze(this.derive());
         return this.geometry_;
     }
 
@@ -487,7 +503,7 @@ class MapCamera {
      */
     ndcUnitPerViewUnitAtDistance(distance: number): number {
 
-        const geometry = this.geometry();
+        const geometry = this.geometry;
 
         // an orthographic projection scales every depth alike
         if (this.projection_.ortho) return geometry.projection[0];
@@ -513,7 +529,7 @@ class MapCamera {
      */
     pointsVisible(points: ArrayLike<number>, shift?: math.vec3): boolean {
 
-        const planes = this.geometry().frustumPlanes;
+        const planes = this.geometry.frustumPlanes;
         const [sx, sy, sz] = shift ?? [0, 0, 0];
 
         for (let i = 0; i < 6; i++) {
@@ -560,7 +576,7 @@ class MapCamera {
             p[2] = j & 1 ? maxZ : minZ;
         }
 
-        const planes = this.geometry().frustumPlanes;
+        const planes = this.geometry.frustumPlanes;
 
         for (let i = 0; i < 6; i++) {
 
@@ -598,22 +614,21 @@ class MapCamera {
 
     /**
      * Derives the geometry from the definition, the accepted terrain
-     * height, and vertical exaggeration at the selection camera's view
-     * extent, the scale terrain is exaggerated at.
+     * height, and the vertical exaggeration at the view extent it was
+     * told, the scale terrain is exaggerated at.
      */
     private derive(): MapCamera.Geometry {
 
         const definition = this.definition_;
         const legacyMap = this.legacyMap();
-        const exaggerationExtent = this.map_.selectionCamera.viewExtent;
         const projected = !legacyMap.isGeocent;
         const terrain = this.terrainAltitude_;
 
         // altitude of the center from the datum, exaggerated as terrain is
         const altitude = definition.altitude
             + (definition.altitudeRef === 'terrain' ? terrain : 0);
-        const exaggerated = this.map_.verticalExaggeration.apply(
-            altitude, exaggerationExtent);
+        const exaggerated = this.exaggeration_.apply(
+            altitude, this.exaggerationExtent_);
 
         const center = legacyMap.convert.convertCoords(
             [definition.center[0], definition.center[1], exaggerated],
@@ -791,7 +806,7 @@ class MapCamera {
 
         if (this.samples_ && !this.samplesStale_) return;
 
-        const geometry = this.geometry();
+        const geometry = this.geometry;
         const convert = this.legacyMap().convert;
         const positions: [number, number][] = [];
 
@@ -841,6 +856,7 @@ class MapCamera {
     }
 
     private readonly map_: Map;
+    private readonly exaggeration_: VerticalExaggeration;
 
     private definition_: MapCamera.Definition = {
         center: [0, 0],
@@ -871,7 +887,11 @@ class MapCamera {
     private samplesStale_ = true;
 
     private geometry_: MapCamera.Geometry | null = null;
-    private geometryVeGeneration_ = -1;
+
+    /** The exaggeration the geometry is derived with, as told by
+     * `setExaggeration`. */
+    private exaggerationGeneration_ = -1;
+    private exaggerationExtent_ = 0;
     private geodesic_: MapCamera.Geodesic | null = null;
 }
 
