@@ -165,6 +165,20 @@ that exist only on unmerged design branches. The number appears
 zero-padded in the filename, but as a plain integer in the document
 title (`# RFC 7: ...`) and in the index listings.
 
+**A complete design, no open questions:**
+
+An RFC presents a complete design. The author decides every question
+the design raises and records the decision with its reason; a question
+is never left for the reviewer to answer. An RFC has no open-questions
+section. A reviewer who disagrees with a decision says so in a review
+round.
+
+A point that only implementation can settle is stated as a hypothesis,
+with three parts: what the design assumes, the implementation step or
+gate that confirms it, and what the design does if it is not
+confirmed. The plan of action is fixed before the implementation
+starts; the implementation only tells which branch of it applies.
+
 **Lifecycle:**
 
 - A backlog entry may be promoted to an RFC when the scope grows
