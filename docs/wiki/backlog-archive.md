@@ -1,9 +1,51 @@
 # Task backlog archive
 
 Backlog entries from [backlog.md](backlog.md) that are resolved, implemented, or
-closed for another reason (superseded, promoted to an RFC, subsumed by another
-change). Entries keep the sequential number they were assigned in the active
-backlog, in order of when they were opened; numbers are not reused.
+closed for another reason (superseded or subsumed by another change). Entries
+keep the sequential number they were assigned in the active backlog, in order
+of when they were opened; numbers are not reused.
+
+<a id="backlog-58"></a>
+## 58. Request geodata heightcoding at tile/view gsd
+
+**Opened:** 2026-08-26
+**Status:** closed 2026-09-17 — RFC 13 implemented
+**Related:** [rfc13-elevation-store.md](rfc13-elevation-store.md),
+`src/map/geodata-heightcoding-job.ts`, `src/map/geodata-view.js`
+
+Gate 2 requests nominal gsds so visible vector geometry settles at the
+resolution the current view can use instead of refreshing every coordinate
+for the life of the layer.
+
+The natural request differs by consumer:
+
+- **Tiled geodata:** the rendered geodata tile's nominal side in its
+  reference-frame node, divided by `displaySize`.
+- **Monolithic geodata:** the nominal tile side at the highest terrain LOD
+  rendered in the current view, divided by 256.
+
+Both paths are implemented. This entry stays open until RFC 13 is implemented.
+
+Resolution: RFC 13's implementation review accepted the completed heightcoding
+and ground-resolution contracts. The RFC is Implemented.
+
+<a id="backlog-56"></a>
+## 56. Migrate geodata heightcoding to the elevation store
+
+**Opened:** 2026-08-25
+**Status:** closed 2026-09-17 — RFC 13 implemented
+**Related:** [rfc13-elevation-store.md](rfc13-elevation-store.md),
+`src/map/geodata-builder.js`, `src/map/geodata-heightcoding-job.ts`,
+`src/map/geodata-view.js`, `src/viewer/ui/control/measure.js`
+
+Gate 2 gives tiled and monolithic rendered data the same retained worker job
+and `MapGeodataView`-driven sample-set path, regardless of payload origin. The
+measure tool owns its retained sample set. The former builder heightcoding
+methods, global heightcoder registration, and builder-owned free-layer
+rebuilds are removed. This entry stays open until RFC 13 is implemented.
+
+Resolution: RFC 13's implementation review accepted the completed heightcoding
+and ground-resolution contracts. The RFC is Implemented.
 
 <a id="backlog-46"></a>
 ## 46. BUG: altitude jitter while panning over high terrain (multi-surface)

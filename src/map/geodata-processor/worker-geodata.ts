@@ -2,6 +2,29 @@
  * worker-geodata.ts - decode delivered geodata into the worker's own form
  */
 
+import * as mvt from './worker-mvt';
+
+
+/**
+ * Reads JSON geodata or decodes an MVT payload. JSON's opening brace
+ * may follow any whitespace allowed by JSON.
+ *
+ * @param buffer the payload bytes
+ * @returns JSON text or decoded planar geodata
+ */
+export function decodeRaw(buffer: ArrayBuffer): string | Geodata {
+
+    const bytes = new Uint8Array(buffer);
+    let index = 0;
+
+    while (bytes[index] === 0x20 || bytes[index] === 0x09
+        || bytes[index] === 0x0A || bytes[index] === 0x0D) index++;
+
+    if (bytes[index] === 0x7B) return new TextDecoder().decode(buffer);
+
+    return mvt.decode(buffer);
+}
+
 
 /**
  * Turns a delivered geodata document into the form the builders and the

@@ -11,17 +11,15 @@ integration version **2.81.7**.
 
 ### Oldest supported metatile version
 
-Version 4 is the oldest binary metatile format the client parses. It stores
-`minZ`, `maxZ`, and `surrogatez` as explicit float32 values in the spatial
-division node coordinate system (SDS), independent of the int16 navSRS
-`minHeight`/`maxHeight` fields. See
-[surface-metatile.md](surface-metatile.md) for the supported range and
-[nav-tiles.md](nav-tiles.md) for what navtiles were to the client.
+Version 4 is the oldest supported binary metatile format. See
+[surface-metatile.md](surface-metatile.md) for the supported range.
+
+### Current API
 
 Current cartolina-js applications do not access a `cartolina.core()`
 factory object. They call `cartolina.map(options)`, which is now the
-only factory; a legacy mapConfig reaches it through
-`mapConfigToStyle()` first. It
+only factory. Convert a legacy mapConfig to a style with
+`mapConfigToStyle()` before calling it. The factory
 returns the `Viewer` class from `src/viewer/viewer.ts`. Package
 consumers see that class through the exported `Map` type alias.
 Promoted public methods should appear as flat methods on `Viewer`.
@@ -58,9 +56,9 @@ by mapy.com.
 | `.on('map-loaded', fn)` | |
 | `.on('map-position-changed', fn)` | |
 | `.on('gpu-context-lost', fn)` | |
-| `.on('renderer-shader-error', fn)` | Not in `CoreEventMap` |
-| `.destroy()` | |
-| `.destroyMap()` | |
+| `.on('renderer-shader-error', fn)` | No current public event equivalent |
+| `.destroy()` | Use `viewer[Symbol.dispose]()` |
+| `.destroyMap()` | No separate public unload method; dispose and recreate the viewer |
 
 ---
 
@@ -69,32 +67,36 @@ by mapy.com.
 Calls on the `.map` property of the legacy factory result. In the
 current code this is `LegacyMap`.
 
-Methods already promoted to `Viewer`:
+Methods promoted to `Viewer` or replaced:
 
 | Method | |
 |---|---|
-| `.getHitCoords(x, y, mode)` | `Viewer` ✓ (the mode is now `'datum'` or `'terrain'`) |
-| `.convertCoordsFromNavToCanvas(pos, mode)` | `Viewer` ✓ (same mode change) |
-| `.getPosition()` / `.setPosition(pos)` | `Viewer` ✓, on the position array; `Viewer.getCamera()` / `jumpTo()` expose the camera definition itself |
+| `.getHitCoords(x, y, mode)` | `Viewer.getHitCoords(x, y)`; datum heights, no mode argument |
+| `.convertCoordsFromNavToCanvas(pos, mode)` | `Viewer.convertCoordsFromNavToCanvas(pos)`; datum heights, no mode argument |
+| `.getPosition()` / `.setPosition(pos)` | `Viewer` ✓, on a plain position array; `Viewer.getCamera()` / `jumpTo()` expose the camera definition itself |
 | `.getView()` / `.setView()` / named views | removed with the mapConfig runtime (rfc11); named views convert to visibility profiles applied through `Viewer.applyVisibilityProfile()` |
-| `.movePositionCoordsTo(pos, azimuth, dist)` | removed; `Map.camera.pan()` moves the live camera |
-| `.convertPositionHeightMode(pos, mode)` | removed; `Map.camera.setAltitudeRef()` / `withAltitudeRef()` |
-| `.getPositionCameraCoords(posArray, mode)` | removed; `Map.camera.geometry.eye` is the eye in physical coordinates |
+| `.movePositionCoordsTo(pos, azimuth, dist)` | removed; no public pan helper; internal `Map.camera.pan()` moves the live camera |
+| `.convertPositionHeightMode(pos, mode)` | removed; no public equivalent; internal `Map.camera.setAltitudeRef()` / `withAltitudeRef()` operate on the live camera |
+| `.getPositionCameraCoords(posArray, mode)` | removed; no public equivalent; internal `Map.camera.geometry.eye` is the live camera eye in physical coordinates |
+| `.redraw()` | `Viewer.redraw()` |
+| `.createGeodata()` | `Viewer.createGeodata()` returns a geodata builder |
+| `.addSource(id, spec)` / `.addLayer(spec)` | Same flat `Viewer` methods; await `addSource()` before adding its layer |
+| `.removeLayer(id)` / `.removeSource(id)` | Same flat `Viewer` methods |
+
+Terrain-relative placement uses `Viewer.registerTerrainSamples()` and
+`releaseTerrainSamples()`; coordinate conversion does not sample terrain.
 
 Methods that currently exist on the legacy map object only:
 
+These methods are internal; `Viewer` does not expose a public `.map` object.
+
 | Method | Notes |
 |---|---|
-| `.redraw()` | |
 | `.getReferenceFrame()` | Reference frame metadata |
 | `.getSrsInfo(srs)` | SRS metadata |
 | `.getStats()` | Render performance stats |
 | `.getCreditInfo()` | Data attribution |
 | `.getCurrentCredits()` | Data attribution |
-| `.renderToImage()` | Screenshot / pixel export |
-| `.createGeodata()` | Returns a geodata builder |
-| `.addSource(id, spec)` / `.addLayer(spec)` | Add a vector overlay |
-| `.removeLayer(id)` / `.removeSource(id)` | Remove a vector overlay |
 | `.generateTrajectory(target, opts)` | Fly-to animation from the current camera; `Viewer.flyTo()` covers the mapy.com use |
 `getCurrentGeometry` was specifically checked: it is **not** called
 by the mapy.com integration.
@@ -106,6 +108,9 @@ by the mapy.com integration.
 Use this section for methods from the observed mapy.com call surface
 that are later deleted from cartolina-js. Each entry should say what
 replaced it, or that no replacement is planned.
+
+`.renderToImage()` — screenshot / pixel export; no longer present, with no
+public replacement.
 
 `.addRenderSlot(name, fn, enabled)`, `.moveRenderSlotAfter(...)`,
 `.moveRenderSlotBefore(...)`, `.removeRenderSlot(...)`,
@@ -143,7 +148,7 @@ Calls on the `.renderer` property of the legacy factory result.
 
 | Method | Notes |
 |---|---|
-| `.getCanvasSize()` | Present on legacy renderer object |
+| `.getCanvasSize()` | Available on `ctx.renderer` in `Viewer.addOverlay()` callbacks; no public `Viewer.renderer` sub-object |
 
 ---
 

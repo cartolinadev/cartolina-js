@@ -2,5 +2,5 @@
 // Do not edit manually.
 
 export default function getVersion(): string {
-    return '2.60.82-feature_camera_model.bd595b27';
+    return '2.60.83-feature_camera_model.e53ebe46';
 }

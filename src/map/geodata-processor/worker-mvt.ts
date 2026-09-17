@@ -2,8 +2,8 @@
  * worker-mvt.ts - decode a Mapbox vector tile into planar geodata
  */
 
-import { PbfReader } from 'pbf';
-import { VectorTile } from '@mapbox/vector-tile';
+import * as pbf from 'pbf';
+import * as vectorTile from '@mapbox/vector-tile';
 
 
 /**
@@ -18,7 +18,8 @@ import { VectorTile } from '@mapbox/vector-tile';
  */
 export function decode(buffer: ArrayBuffer): Geodata {
 
-    const tile = new VectorTile(new PbfReader(new Uint8Array(buffer)));
+    const tile = new vectorTile.VectorTile(
+        new pbf.PbfReader(new Uint8Array(buffer)));
     const groups: Group[] = [];
 
     for (const layer of Object.values(tile.layers)) {

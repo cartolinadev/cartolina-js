@@ -30,19 +30,14 @@ accepts version 1:
 }
 ```
 
-`url` is the tile URL template, expanded by `MapUrl.makeUrl` exactly
-like a raster source's `url`. Everything after `?` is opaque to the
-client.
+`url` is the tile URL template. Its query arguments are opaque to the client.
 
 `type` is `vector-tiles` for a tile pyramid and `vector` for one file
 (a monolithic layer, whose document carries `extents` instead of the
 tile coverage).
 
 The tileserver keeps serving `freelayer.json`, the older form of the
-same document: `geodataUrl` instead of `url`, no `version`, the VTS
-type names `geodata-tiles` and `geodata`, and the served stylesheet
-under `style`. `MapFreeLayer.parseJson` reads both and normalizes the
-type names.
+same document. Both document forms are accepted.
 The style engine compiles the Cartolina style into the free layer's
 stylesheet, so `layer.json` carries no `style`; only the legacy
 mapConfig path (`src/compat/mapconfig-to-style.ts`) reads it, and that
@@ -58,10 +53,9 @@ layer document request:
 layer.json?caps=heightcoding.client
 ```
 
-`capsQuery` in `src/map/capabilities.ts` builds the argument from the
-viewer configuration. The names are sorted, so equal capability sets
-give equal URLs: the string is part of the CDN cache key. The server
-treats the set as unordered and ignores names it does not know.
+Capability names are sorted so equal sets give equal URLs: the query is part
+of the CDN cache key. The server treats the set as unordered and ignores names
+it does not know.
 
 | capability | advertised when | server answer |
 |---|---|---|
@@ -104,17 +98,10 @@ the group has no `resolution` and its coordinates are plain values in
 the reference frame's navigation SRS. The tileserver serves version 2 on
 the `nohtc` URL. A version 2 document may also contain version 1 groups.
 
-`WorkerHeightcodingJobs.register` decides per group: a planar group's
-coordinates are elevation store positions, de-quantized against the
-tile's extents for a tiled job and as delivered for a monolithic one; a
-version 1
-group with builder `heightcoding` entries (float heights, RFC 13) takes
-its positions from those entries; any other version 1 group renders as
-delivered. Planar polygon features are dropped at parse until the client
-triangulates them ([backlog 67](backlog.md#backlog-67)). So a client
-that advertised nothing and receives a planar document still renders it
-through the store, and a client in store mode that receives a version 1
-document renders it server-heightcoded.
+Heightcoding follows the payload: planar positions and builder-authored
+terrain-relative positions use the elevation store. Payloads containing only
+delivered three-dimensional groups keep their geometry.
+Planar polygon features are omitted until the client triangulates them ([backlog 67](backlog.md#backlog-67)). So a client that advertised nothing and receives a planar document still renders it through the store, and a client in store mode that receives a version 1 document renders it server-heightcoded.
 
 ## Mapbox vector tiles
 
@@ -123,19 +110,9 @@ the planar tile payload in Mapbox Vector Tile encoding, content type
 `application/vnd.mapbox-vector-tile`. Tiled layers only; a monolithic
 layer stays on JSON ([backlog 68](backlog.md#backlog-68)).
 
-The mapping to the planar tile group is one to one: an MVT layer is a
-group (`name` = group id, `extent` = resolution), coordinates are the
-same tile-space integers with y growing downward (the decoder flips
-them), the feature `id` is the upstream id which is also the `id_`
-property, property values are strings, polygons are rings with MVT
-winding.
+An MVT layer maps to a planar group with its name as group id and extent as
+resolution. MVT coordinates grow downward on the y axis; planar geodata uses
+y up. Point and line properties retain their delivered number, string, and
+boolean values.
 
-The worker (`worker-main.js`, `worker-mvt.ts`) decides by the payload:
-a first byte `{` is JSON, anything else is decoded as MVT into planar
-tile groups.
-
-## Rollout
-
-The tileserver deploys first: it serves `freelayer.json` unchanged and
-`layer.json` in addition. A new client against an old tileserver gets a
-404 for `layer.json` and drops the free layer with a console warning.
+Payload interpretation follows the bytes rather than the URL extension.

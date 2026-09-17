@@ -137,7 +137,7 @@ async function main() {
                     for (const height of [-100, 0, 1500, 5000]) {
 
                         const point = legacyMap.convertCoordsFromNavToPhys(
-                            [14.5, latitude, height], 'datum');
+                            [14.5, latitude, height]);
 
                         const extent = legacyMap.outerMap.camera.viewExtent;
                         const expected = shaderApply(point, extent);
@@ -203,8 +203,8 @@ async function main() {
             const center = legacyMap.outerMap.camera.center;
             const coords = [center[0], center[1], 0];
             legacyMap.convertCoordsFromNavToPhys(
-                coords, 'datum', undefined, true);
-            legacyMap.convertCoordsFromNavToCanvas(coords, 'datum');
+                coords, true);
+            legacyMap.convertCoordsFromNavToCanvas(coords);
 
             return {
                 maxRoundTripError: Math.max(

@@ -72,6 +72,7 @@ const removeBtn = document.getElementById('remove');
 const addBtn = document.getElementById('add');
 
 let enabled = true;
+let markerSamples = null;
 
 function setStatus(text) {
     statusEl.textContent = text;
@@ -121,8 +122,11 @@ function makeOverlaySpec() {
 
             if (!texture) return;
 
+            const height = markerSamples.sampleHeight[0];
+            if (!Number.isFinite(height)) return;
+
             const p = viewer.convertCoordsFromNavToCanvas(
-                MARKER_POS, 'float');
+                [MARKER_POS[0], MARKER_POS[1], MARKER_POS[2] + height]);
             if (!p) return;
 
             const r = 12;
@@ -143,6 +147,8 @@ function makeOverlaySpec() {
 
 viewer.on('map-loaded', () => {
 
+    markerSamples = viewer.registerTerrainSamples(
+        [[MARKER_POS[0], MARKER_POS[1]]], 0);
     viewer.addOverlay(MARKER_NAME, makeOverlaySpec());
     setStatus('overlay registered; waiting for first frame');
 });

@@ -23,6 +23,31 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
+<a id="backlog-76"></a>
+## 76. BUG: mixed heightcoded payloads omit delivered-only 3D groups
+
+**Opened:** 2026-09-17
+**Status:** open — fix deferred indefinitely
+**Related:** [rfc13-elevation-store.md](rfc13-elevation-store.md),
+`src/map/geodata-processor/worker-heightcoding.ts`
+
+A constructed payload containing a planar group and a delivered-only 3D group
+publishes only the planar group after heightcoding. The rebuild requires a
+store-height answer for every group; a delivered-only group's coordinates have
+no sample indices, so it never supplies such an answer and is omitted. A
+purely 3D payload bypasses the retained heightcoding job and is unaffected.
+
+The project leader deferred support indefinitely during RFC 13's
+implementation review as legacy geodata and its 3D delivery are being phased
+out. If support is needed, rebuild delivered-only groups from their retained
+coordinates without requiring terrain samples. This limitation does not block
+RFC 13 acceptance.
+
+This entry remains in the active backlog until legacy geodata is retired.
+RFC 13's implementation does not close it.
+
+---
+
 <a id="backlog-75"></a>
 ## 75. BUG: MVT decoder drops the feature's top-level ID
 
@@ -420,27 +445,6 @@ entry targets. Revisit if a profile of real interaction shows it heavy
 again.
 
 
-<a id="backlog-58"></a>
-## 58. Request geodata heightcoding at tile/view gsd
-
-**Opened:** 2026-08-26
-**Status:** open — implemented by RFC 13 gate 2; tracked until RFC completion
-**Related:** [rfc13-elevation-store.md](rfc13-elevation-store.md),
-`src/map/geodata-heightcoding-job.ts`, `src/map/geodata-view.js`
-
-Gate 2 requests nominal gsds so visible vector geometry settles at the
-resolution the current view can use instead of refreshing every coordinate
-for the life of the layer.
-
-The natural request differs by consumer:
-
-- **Tiled geodata:** the rendered geodata tile's nominal side in its
-  reference-frame node, divided by `displaySize`.
-- **Monolithic geodata:** the nominal tile side at the highest terrain LOD
-  rendered in the current view, divided by 256.
-
-Both paths are implemented. This entry stays open until RFC 13 is implemented.
-
 <a id="backlog-57"></a>
 ## 57. GAP: a map cannot be initialized without a terrain source
 
@@ -455,21 +459,6 @@ non-functional. `addSource` can extend a map that already has a frame
 but cannot supply the first one: the frame-bearing terrain source must
 be present in the initial style. An empty map cannot be built up
 incrementally.
-
-<a id="backlog-56"></a>
-## 56. Migrate geodata heightcoding to the elevation store
-
-**Opened:** 2026-08-25
-**Status:** open — implemented by RFC 13 gate 2; tracked until RFC completion
-**Related:** [rfc13-elevation-store.md](rfc13-elevation-store.md),
-`src/map/geodata-builder.js`, `src/map/geodata-heightcoding-job.ts`,
-`src/map/geodata-view.js`, `src/viewer/ui/control/measure.js`
-
-Gate 2 gives tiled and monolithic rendered data the same retained worker job
-and `MapGeodataView`-driven sample-set path, regardless of payload origin. The
-measure tool owns its retained sample set. The former builder heightcoding
-methods, global heightcoder registration, and builder-owned free-layer
-rebuilds are removed. This entry stays open until RFC 13 is implemented.
 
 <a id="backlog-55"></a>
 ## 55. Unify geodetic-height calculation

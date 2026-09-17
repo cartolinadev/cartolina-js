@@ -3,6 +3,18 @@
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 
+## 2026-09-17 — Keep the overlay marker on terrain
+
+To keep the overlay demo's marker on terrain, it samples the fixed location
+and passes the resolved height to the datum-coordinate projection API.
+
+## 2026-09-17 — Preserve JSON payloads and restore regression gates
+
+To preserve JSON vector input, raw payload detection accepts leading JSON
+whitespace. The terrain-source lifecycle gate uses the current helper-tree
+query and distinguishes its expected input rejections from unexpected errors;
+the exaggeration gate uses datum coordinates without pre-applying exaggeration.
+
 ## 2026-09-16 — Monolithic heightcoding requests ground metres
 
 To match the geographic sample-set contract, monolithic heightcoding now

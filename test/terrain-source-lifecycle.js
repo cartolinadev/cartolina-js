@@ -135,7 +135,7 @@ async function main() {
 
         // --- helper trees --------------------------------------------
 
-        const trees = map.surfaceTreesForQuery();
+        const trees = map.resolveSurfaceTrees();
 
         check('one helper tree per terrain source',
             trees.length === sources.length);
@@ -305,20 +305,27 @@ async function main() {
 
         missing.container.remove();
 
-        return out;
+        return {
+            checks: out,
+            expectedErrors: [descending.error, missing.error],
+        };
     }, SYNTHETIC_HOST);
 
     await browser.close();
 
     let failed = 0;
 
-    for (const [name, passed] of results) {
+    for (const [name, passed] of results.checks) {
 
         console.log((passed ? 'PASS ' : 'FAIL ') + name);
         if (!passed) failed++;
     }
 
     for (const failure of failures) {
+
+        if (results.expectedErrors.some(message => message
+            && failure.split('\n')[0] === 'console: Error: ' + message))
+            continue;
 
         console.log('FAIL ' + failure);
         failed++;

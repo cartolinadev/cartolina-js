@@ -2,6 +2,9 @@
 
 Archive of RFCs whose implementation is complete. Newest first.
 
+- RFC 13 [rfc13-elevation-store.md](rfc13-elevation-store.md) — shared terrain
+  elevation for registered application samples, client vector heightcoding,
+  and camera navigation; implementation review closed 2026-09-17
 - RFC 11 [rfc11-mapconfig-to-style.md](rfc11-mapconfig-to-style.md) —
   legacy mapConfig support retired from Cartolina proper: the exported
   `mapConfigToStyle()` converter produces styles and construction values

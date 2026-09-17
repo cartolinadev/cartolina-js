@@ -1,5 +1,5 @@
 
-import {globals as globals_, unint8ArrayToString as unint8ArrayToString_, Utf8ArrayToStr as Utf8ArrayToStr_} from './worker-globals.js';
+import {globals as globals_} from './worker-globals.js';
 import {setFont as setFont_, setFontMap as setFontMap_,} from './worker-text.js';
 import {getLayer as getLayer_, getLayerPropertyValue as getLayerPropertyValue_,
         processStylesheet as processStylesheet_, getFilterResult as getFilterResult_,
@@ -11,7 +11,6 @@ import {postGroupMessageFast as postGroupMessageFast_,
         postGroupMessageLite as postGroupMessageLite_, optimizeGroupMessages as optimizeGroupMessages_,
         postPackedMessage as postPackedMessage_, postPackedMessages as postPackedMessages_} from './worker-message.js';
 import WorkerHeightcodingJobs from './worker-heightcoding';
-import * as mvt from './worker-mvt';
 import * as workerGeodata from './worker-geodata';
 
 import * as vts from '../../constants';
@@ -20,7 +19,6 @@ import * as vts from '../../constants';
 //get rid of compiler mess
 var globals = globals_;
 var setFont = setFont_;
-var unint8ArrayToString = unint8ArrayToString_, Utf8ArrayToStr = Utf8ArrayToStr_;
 var setFontMap = setFontMap_, makeFasterFilter = makeFasterFilter_;
 var getLayer = getLayer_, getLayerPropertyValue = getLayerPropertyValue_,
     processStylesheet = processStylesheet_, getFilterResult = getFilterResult_;
@@ -546,8 +544,7 @@ self.onmessage = function (e) {
         // the payload decides its format: JSON opens with a brace,
         // anything else is a Mapbox vector tile; an empty body is an
         // empty tile
-        data = (data.byteLength > 0 && new Uint8Array(data, 0, 1)[0] === 0x7B)
-            ? Utf8ArrayToStr(data) : mvt.decode(data);
+        data = workerGeodata.decodeRaw(data);
 
     case 'processGeodata':
         var renderState = getRenderState(message);

@@ -1,6 +1,6 @@
 # RFC 13: the elevation store
 
-**Status:** In review
+**Status:** Implemented
 **Opened:** 2026-08-21
 **Related:** [backlog #1](backlog-archive.md#backlog-1),
 [nav-tiles.md](nav-tiles.md),
@@ -32,7 +32,9 @@ Vector delivery supports both server-heightcoded three-dimensional geodata and
 planar coordinates which the client heightcodes. The latter removes server DEM
 sampling from that delivery path. Tiled and monolithic vector layers will use
 the elevation store for planar positions and builder-authored terrain-relative
-positions. Plain three-dimensional groups keep their delivered heights.
+positions. Plain three-dimensional payloads keep their delivered heights.
+Preservation of delivered-only groups in mixed sampled/3D payloads is deferred
+indefinitely ([backlog #76](backlog.md#backlog-76)).
 
 The elevation store will allow the client to request non-heightcoded geodata
 tiles and heightcode them against the map's terrain. The client advertises that
@@ -660,11 +662,13 @@ The worker will determine heightcoding from the payload per group:
 - a three-dimensional group with builder `heightcoding` entries uses those
   source positions and authored above-terrain offsets; a null entry keeps its
   authored three-dimensional position; and
-- a plain three-dimensional group retains its delivered geometry.
+- a plain three-dimensional group requires no terrain sampling.
 
 Planar points and lines use the store. Planar polygon triangulation is outside
 this RFC's scope; polygon rings require triangulation before entering the render
-builders. A payload may mix planar and three-dimensional groups.
+builders. Preserving delivered-only groups alongside sampled groups in one
+payload is outside the accepted implementation scope; see
+[backlog #76](backlog.md#backlog-76).
 
 `mapHeightcoding` will be a construction setting with `store` (default) and
 `legacy` values. It controls advertised delivery capabilities, not payload
@@ -672,8 +676,9 @@ interpretation. `store` advertises `heightcoding.client` on `layer.json` so the
 tileserver can supply non-heightcoded geodata tiles. `legacy` requests
 server-heightcoded delivery.
 Either setting processes a received planar group through the store and renders a
-plain three-dimensional group as delivered. The compatibility mapConfig path
-continues to use `freelayer.json`; see [layer-protocol.md](layer-protocol.md).
+payload containing only plain three-dimensional groups as delivered. The
+compatibility mapConfig path continues to use `freelayer.json`; see
+[layer-protocol.md](layer-protocol.md).
 
 For a payload with sampled coordinates the worker sends one
 `heightcoding-request` containing its job ID, coordinate-space discriminator,
@@ -705,7 +710,7 @@ variant named by the request and retains it until the geodata job is released,
 or, for a tiled job, until its set settles at the tile's fixed target gsd
 (`mapTiledGeodataDisposeOnSettled`), after which a later view re-parses the
 cached payload. Store-sampled coordinates never fall back to delivered heights.
-Authored three-dimensional coordinates and unsampled groups keep their own
+Authored three-dimensional coordinates within a sampled group keep their own
 geometry; a pending replacement leaves the previous complete result visible.
 
 Publication starts on the first update with any answered coordinate. An
@@ -762,7 +767,9 @@ measurement shows transfer or duplicate storage to be material.
 
 Requests for non-heightcoded geodata tiles, payload-selected heightcoding,
 seed-based publication, readiness persistence, and bounded publications are
-implemented. Planar polygons are omitted before heightcoding pending
+implemented. Delivered-only groups in mixed sampled/3D payloads can be omitted;
+preservation is deferred under [backlog #76](backlog.md#backlog-76). Planar
+polygons are omitted before heightcoding pending
 [backlog #67](backlog.md#backlog-67).
 
 The implementation also accepts Mapbox vector tiles (MVT). This is additional
@@ -1138,8 +1145,8 @@ resident units.
 
 Elevation population, resident units, lookup, asynchronous readback, LRU
 eviction, registered public sets, and waypoint adoption are implemented. Gate 1
-was accepted in round 7; public registration changes are included in this
-review.
+was accepted in round 7; the public registration changes are accepted in
+round 8.
 
 ### 10.3 Gate 2: client geodata heightcoding
 
@@ -1204,10 +1211,11 @@ messages. The final matched capture runs after this removal.
 #### Implemented state
 
 The worker/main split and the protocol in section 5.6 are implemented. Gate 2
-was accepted in round 7; this review includes the subsequent payload and
-delivery contracts. The monolithic gsd conversion is implemented as described
-in section 5.3. Small-budget frame-rate work remains tracked by [backlog
-#66](backlog.md#backlog-66).
+was accepted in round 7; its subsequent payload and delivery contracts are
+accepted in round 8, with mixed sampled/3D group preservation deferred under
+[backlog #76](backlog.md#backlog-76). The monolithic gsd conversion is
+implemented as described in section 5.3. Small-budget frame-rate work remains
+tracked by [backlog #66](backlog.md#backlog-66).
 
 ### 10.4 Gate 3: terrain-relative camera altitude
 
@@ -1232,9 +1240,13 @@ register samples explicitly. See [camera.md](camera.md).
 
 Use `simple-terrain`, `complex-terrain`, and `full-terrain` to switch altitude
 references, move the center, and vary view extent. Terrain-relative altitude
-must preserve its authored above-terrain offset while later answers arrive;
-reference changes must preserve the eye. Check requested and returned gsds in
-metres across projection scale changes, including overlapping node extents.
+must preserve its authored above-terrain offset while that reference is active
+and later answers arrive; reference changes must preserve the eye. The default
+map observer may settle a terrain-relative position to datum altitude when idle,
+even when the position was set programmatically. Zoom changes the sampling
+resolution, so fixing the settled datum height prevents vertical movement.
+Check requested and returned gsds in metres across projection scale changes,
+including overlapping node extents.
 Observe settlement and retained-height continuity without synchronous readback.
 
 Acceptance compares camera altitude against store samples and public rendered
@@ -1243,9 +1255,9 @@ must issue no navigation-tile requests.
 
 #### Implemented state
 
-Camera terrain sampling and datum-only coordinate conversions are implemented.
-Gate 3 awaits acceptance in this review. The navigation-tile comparison path is
-removed; acceptance uses store samples and rendered terrain.
+Camera terrain sampling and datum-only coordinate conversions are implemented
+and accepted in round 8. The navigation-tile comparison path is removed;
+acceptance uses store samples and rendered terrain.
 
 ### 10.5 Gate 4: pan motion
 
@@ -1257,10 +1269,12 @@ moving camera can register a new nine-probe set every frame; sets remain active
 until a newer set is answered, so motion does not cancel every pending readback.
 Each set shares its own in-flight promise and scan throttle.
 
-After button release and inertia have ended, the map-observer control will
-switch back to datum altitude once `camera.terrainSettled` is true: only one
-current set remains and it is settled. The switch preserves the eye, keeping
-later zoom-dependent terrain requests from changing datum altitude.
+Once the map observer is idle and pan inertia has ended, it will switch
+terrain-relative altitude to datum once `camera.terrainSettled` is true: only
+one current set remains and it is settled. The switch preserves the eye, keeping
+later zoom-dependent terrain requests from changing datum altitude. This policy
+also applies to a programmatically supplied terrain-relative position; it does
+not depend on a preceding drag.
 
 The camera clearance constraint will use the nine accepted probe heights to
 choose an allowed pitch. It stands down while a probe lacks any accepted height.
@@ -1286,7 +1300,7 @@ accepted.
 
 Pan migration, retention of pending sample sets, and return to datum altitude
 after settlement are implemented. Navigation-tile client readers, URL ownership,
-and configuration are removed. Gate 4 awaits acceptance.
+and configuration are removed. Gate 4 is accepted in round 8.
 
 The clearance criterion is met: behavior is identical to the navtile-based
 version. [Backlog #73](backlog.md#backlog-73) tracks future improvement of the
@@ -2503,3 +2517,82 @@ implemented camera and pan paths alongside the 16-bit sample format already
 requested above. Assess the final design and recorded implementation state,
 and gate-3 and gate-4 acceptance, including the monolithic-gsd approximation.
 This is the author's updated review request; it does not confer sign-off.
+
+## Review round 8 — findings and sign-off
+
+The project leader explicitly approved these remedies for fast-track adoption
+on 2026-09-17. The approval retains the altitude implementation, defers mixed
+sampled/3D payload support indefinitely, and authorizes the remaining local
+fixes and implementation sign-off. No finding changes the reviewed architecture.
+
+### 1. A public deployment caller still treated positions as objects
+
+The relief-lab website copy called object accessors on the plain position array.
+
+*Applied. Its scale control uses the camera definition and `Viewer.jumpTo()`.
+The flat Viewer surface is retained without compatibility wrappers.*
+
+### 2. Gate 3 implied a persistent terrain altitude reference
+
+The default map observer settles any idle terrain-relative position to datum
+altitude, including a programmatically supplied one. A fixed datum height
+prevents zoom-dependent terrain sampling from moving the center vertically.
+
+*Applied. The gate distinguishes the active terrain-relative offset from the
+observer's settlement policy. The altitude code is unchanged.*
+
+### 3. Mixed payloads omit delivered-only three-dimensional groups
+
+A retained heightcoding job can omit a group whose coordinates require no store
+samples, because publication requires a store answer for each group. Purely
+three-dimensional payloads are unaffected.
+
+*Applied. By the project leader's decision, support is deferred indefinitely
+in [backlog #76](backlog.md#backlog-76). The limitation is recorded explicitly
+and excluded from this RFC's accepted implementation scope.*
+
+### 4. Raw JSON input rejected leading whitespace
+
+Format detection sent valid JSON with leading whitespace to the MVT decoder.
+
+*Applied. Raw decoding accepts JSON whitespace before the opening brace and
+preserves the binary and empty-tile paths.*
+
+### 5. Regression gates and interface notes described obsolete contracts
+
+The lifecycle gate called a removed tree query and counted its deliberate input
+rejections as unexpected errors. The exaggeration gate supplied a retired height
+mode where the current conversion takes an exaggeration flag. Interface notes
+also described removed APIs and MVT identity and polygon support not implemented
+by the decoder.
+
+*Applied. Existing gates use the current contracts and match expected rejection
+messages precisely. Touched wiki pages retain application and wire contracts,
+remove obsolete API inventories and implementation recital, and state the MVT
+limitations.*
+
+The round-8 population, registration, geographic-gsd, payload-selected
+heightcoding, and 16-bit store contracts are accepted. The monolithic-gsd
+approximation in section 5.3 is accepted. Foundation and gates 1 and 2 retain
+their round-7 acceptance; gates 3 and 4 are accepted with the settlement policy
+above. Terrain-clearance improvement remains separate under backlog #73.
+
+MVT feature-id preservation, planar polygon triangulation, and further vector
+format work remain outside these gates. Backlogs #75, #67, and #68 retain their
+scope. All in-scope implementation steps are complete; RFC 13 is Implemented.
+
+
+## Addendum — 2026-09-17 — Camera migration and implementation review
+
+The camera migration (`4d9c621e`), pending-sample retention (`a75f52c6`), and
+datum settlement (`f245edf2`) complete the camera and pan gates (reviewed base
+`e53ebe46`). Camera consumers retain accepted heights while
+replacement probes are pending, and interactive settlement fixes the datum
+height before later zoom. Coordinate conversions use datum heights; client
+navigation-tile readers are removed.
+
+The final review accepts the monolithic resolution approximation and excludes
+mixed sampled/3D group preservation under backlog #76. Raw JSON decoding and the
+existing regression gates are corrected with this review. Future clearance,
+polygon, node-height-range, and VHR-opening work remains outside the implemented
+scope.
