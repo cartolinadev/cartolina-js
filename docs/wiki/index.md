@@ -134,6 +134,9 @@ in [AGENTS.md](../../AGENTS.md).
 
 ### Legacy VTS concepts
 
+- [vts-hover-archeology.md](vts-hover-archeology.md) — inherited geodata
+  hover and selection history, application-driven input, and why the
+  historical demos do not establish correct identity across tiles
 - [nav-tiles.md](nav-tiles.md) — what navtile textures are and where
   the metatile format describes them (client support removed in
   2.60.79; the tileserver still generates them)

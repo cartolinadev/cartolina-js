@@ -23,6 +23,22 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
+<a id="backlog-75"></a>
+## 75. BUG: MVT decoder drops the feature's top-level ID
+
+**Opened:** 2026-09-17
+**Status:** open
+**Related:** `src/map/geodata-processor/worker-mvt.ts`
+
+`@mapbox/vector-tile` exposes the optional MVT feature ID, but our
+decoder copies only properties and geometry into planar geodata.
+Cartolina's tileserver writes that ID explicitly. Preserve it on the
+decoded feature so `#id` expressions and the existing hover, selection,
+and exported-geometry identity consumers can use it. An `id_` property
+survives decoding but does not substitute for the top-level ID.
+
+---
+
 <a id="backlog-74"></a>
 ## 74. DOCS: cut mechanism recital from the wiki's design pages
 
