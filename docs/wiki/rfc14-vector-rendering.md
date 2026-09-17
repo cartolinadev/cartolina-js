@@ -2,7 +2,8 @@
 
 **Status:** Draft
 **Opened:** 2026-09-17
-**Related:** [backlog 61](backlog.md#backlog-61),
+**Related:** [backlog 36](backlog.md#backlog-36),
+[backlog 61](backlog.md#backlog-61),
 [backlog 67](backlog.md#backlog-67),
 [backlog 75](backlog.md#backlog-75),
 [backlog 76](backlog.md#backlog-76),
@@ -435,6 +436,30 @@ a value in the per-tile dynamic buffer, and the shader selects the
 paint for it. A state change rewrites one buffer entry, or redraws one
 drape.
 
+### 5.5 Tile selection
+
+Draped and live content are selected differently, because they belong
+to different things.
+
+A drape belongs to a terrain tile, so the terrain traversal selects
+it. The terrain tile's rig asks for the vector tiles its drape needs
+as it asks for its raster tiles. Draped content has no traversal, no
+level-of-detail decision and no fallback rule of its own, and the
+terrain's coverage masks apply to it because it is a texture on the
+terrain's meshes. This is the replacement
+[RFC 3](rfc03-draw-traversal.md) kept the vector traversal path
+waiting for, for this part of the content.
+
+Live content keeps the fitted-frontier selection of vector tiles it
+has today: descend to the tiles that fit the screen, and draw a loaded
+ancestor while they load. It is not moved onto the terrain traversal.
+That traversal draws fallback ancestors under finer tiles and masks
+the overlap on the meshes; a live line has no mesh to be masked on
+and would be drawn twice there.
+
+A vector tile that both selections ask for is fetched and parsed
+once. The parse produces its draped and its live batches together.
+
 
 ## 6. Worker scheduling
 
@@ -570,6 +595,11 @@ Validation:
 - hypotheses H3 and H4 are evaluated.
 
 ### 9.4 Gate 3: drapes
+
+Rendering vector geometry into a tile-local texture that enters the
+style layer stack is the multipass case of
+[backlog 36](backlog.md#backlog-36). This gate implements that case;
+it does not wait for the rest of that entry.
 
 Steps:
 
