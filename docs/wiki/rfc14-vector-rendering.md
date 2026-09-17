@@ -371,6 +371,10 @@ the neighbouring vertices the same way to obtain the screen-space
 direction and the join. All live lines of one style layer in one tile
 form one batch.
 
+Depth against the terrain is handled as it is now: the style's
+`zbuffer-offset` biases the projected depth, as one uniform per batch
+where it is a factor per job today.
+
 Joins built from neighbouring vertices leave no overlap inside one
 line. Two translucent features that cross blend twice where they
 cross, as two jobs do today. The batch is drawn in one pass; no
@@ -388,7 +392,8 @@ frame. Distance range, culling angle and stick height become per-label
 vertex attributes evaluated in the shader. All labels of one style
 layer in one tile that share a glyph atlas page form one batch, drawn
 twice, outline then fill. Each label has one entry in a small per-tile
-dynamic buffer holding its opacity.
+dynamic buffer holding its opacity. A batch in which no label is
+visible is not drawn.
 
 **Identity.** Every label has a key: the vector layer, the source
 layer, and the feature id. Where a layer's feature ids are not stable
@@ -498,8 +503,8 @@ Steps:
 2. A benchmark page renders one OpenFreeMap area with equivalent styles
    in cartolina and in MapLibre GL JS with 3D terrain, and reports
    fill-in time, CPU time per frame and GL draw calls for both.
-3. The baseline of both is recorded for `complex-terrain` and
-   `full-terrain`.
+3. The baseline of section 9.6 is recorded for `complex-terrain`,
+   `full-terrain` and the profiling view.
 4. The worker pool and the dispatch queue of section 6 replace the
    worker per layer and its idle flag.
 
@@ -531,8 +536,9 @@ Validation:
   live lines;
 - a test case with a sparse line across relief shows the line on the
   terrain between its vertices;
-- the last live line appears on the frame after the last parse; and
-- hypotheses H1 and H2 of section 11 are evaluated.
+- the last live line appears on the frame after the last parse;
+- the gate 1 expectations of section 9.6 hold; and
+- hypotheses H1, H2 and H6 of section 11 are evaluated.
 
 ### 9.3 Gate 2: labels
 
@@ -559,7 +565,8 @@ Validation:
 - no label is drawn twice at a tile seam or across a level change;
 - with a still camera, the three screenshot tests show the label set
   of the present implementation, every difference explained;
-- hover and selection restyle a label; and
+- hover and selection restyle a label;
+- the gate 2 expectations of section 9.6 hold; and
 - hypotheses H3 and H4 are evaluated.
 
 ### 9.4 Gate 3: drapes
@@ -583,7 +590,8 @@ Validation:
 - GPU memory stays within the cache budgets on desktop and on an iOS
   device;
 - CPU time per frame of a settled view is unchanged by drapes;
-- hover and picking work on a fill; and
+- hover and picking work on a fill;
+- the gate 3 expectations of section 9.6 hold; and
 - hypothesis H5 is evaluated.
 
 ### 9.5 Gate 4: removal
@@ -602,9 +610,70 @@ Validation:
 
 - on the benchmark page, cartolina's fill-in time and its CPU time per
   frame at a nadir view are within a factor of 1.5 of MapLibre's;
-- every goal of section 1 is measured and met; and
+- every goal of section 1 and every expectation of section 9.6 is
+  measured and met; and
 - no source file refers to worker heightcoding or to delivered
   heights outside the version 1 converter.
+
+
+### 9.6 Performance expectations
+
+The foundation step records a baseline of the measurements below, in
+store mode, on the present implementation. Every gate repeats them and
+reports them beside the baseline. An expectation is a direction and a
+rough size, not a threshold; the two thresholds this RFC commits to
+are in section 1 and in gate 4. A gate whose expectation is missed
+does not pass until a profile explains the shortfall. Then either the
+cause is fixed, or the expectation is amended in the design body,
+which reopens the review.
+
+Baseline, where this RFC already has it (section 2.3):
+
+| measurement | baseline |
+|---|---|
+| fill-in time after the motion ends | 1.9 s, `complex-terrain` |
+| worker outputs per tile | 1.6, `complex-terrain` |
+| jobs visited per frame | 4346, far view of `complex-terrain` |
+| GL draw calls per frame | 121, same view |
+| vector CPU time per frame | about 28 ms, profiling view |
+| frame rate | about 25 fps, CPU-bound, profiling view |
+
+The foundation step adds the frame rate while tiles fill in, the
+geodata worker's heap, and the GPU memory of vector content.
+
+Expected at gate 1:
+
+- fill-in of lines ends with the last parse;
+- a terrain refinement sends no worker message for lines;
+- worker outputs shrink to label content, so the main-thread time per
+  output drops substantially; and
+- vector CPU time per frame drops modestly, by the share of line jobs.
+
+Expected at gate 2:
+
+- fill-in time of all content is a small fraction of the baseline;
+- every tile has exactly one worker output, and a terrain refinement
+  sends no worker message;
+- the frame rate while tiles fill in is close to the settled rate;
+- no job is visited; vector CPU time per frame on the profiling view
+  is under 4 ms;
+- the frame rate on the profiling view at least doubles, and vector
+  CPU time no longer bounds it;
+- a still camera spends no time on placement;
+- the geodata worker's heap is a small fraction of the baseline; and
+- GPU memory of vector content is not above the baseline.
+
+Expected at gate 3:
+
+- GPU memory with drapes stays within the cache budgets; and
+- the settled frame rate is unchanged by drapes.
+
+GL draw calls are bounded by tiles times style layers from gate 2 on
+and are not expected to fall. The present implementation issues few
+of them: it rejects most jobs
+on the CPU before they draw. The new one spends no CPU time per
+feature and draws whole batches, so its draw count may exceed today's
+while the frame costs far less.
 
 
 ## 10. Alternatives
@@ -642,7 +711,7 @@ thread; the saving does not justify the draw-time cost.
 
 ## 11. Hypotheses
 
-The design rests on five assumptions that only the implementation can
+The design rests on six assumptions that only the implementation can
 confirm. Each names the gate that tests it and what the design does if
 it fails.
 
@@ -682,3 +751,13 @@ thin draped lines at a grazing camera angle. If the casing breaks up,
 tiles whose texel fit is below one get a drape at four times the
 raster resolution, and the memory validation of gate 3 is repeated
 with that setting.
+
+**H6. Height lookups in the vertex shader are affordable on mobile
+GPUs.** A live-line vertex decodes its own height and its neighbours',
+about a dozen texel reads, every frame. Desktop GPUs absorb this;
+gate 1 measures GPU time on an iOS device. If the lookups
+dominate there, heights move out of the per-frame path: a transform
+feedback pass writes one height per vertex into a buffer of the batch
+whenever its bound units change, and the draw reads that attribute.
+A terrain refinement then costs one such pass on the GPU, still
+without a readback, a worker message or a rebuild.
