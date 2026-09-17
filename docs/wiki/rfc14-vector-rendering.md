@@ -452,10 +452,20 @@ waiting for, for this part of the content.
 
 Live content keeps the fitted-frontier selection of vector tiles it
 has today: descend to the tiles that fit the screen, and draw a loaded
-ancestor while they load. It is not moved onto the terrain traversal.
-That traversal draws fallback ancestors under finer tiles and masks
-the overlap on the meshes; a live line has no mesh to be masked on
-and would be drawn twice there.
+ancestor while they load. This RFC does not rewrite it. The colour
+pass cannot select live tiles, because its descent draws fallback
+ancestors under finer tiles, which a line would show as doubled
+strokes. A pass of the same traversal with a descent and a sink of its
+own can, and replacing the present selection with such a pass is left
+to later work.
+
+This RFC keeps that replacement cheap. Drawing a live tile takes the
+tile's id and nothing from the vector layer's metatiles: extents,
+origin and elevation store units all follow from the id. The present
+selection is then the only reader of vector metatiles, which the
+tileserver derives from a DEM
+(`mapproxy/src/mapproxy/generator/geodata-vector-tiled.cpp`) and which
+restate what the terrain's own tiles say.
 
 A vector tile that both selections ask for is fetched and parsed
 once. The parse produces its draped and its live batches together.
