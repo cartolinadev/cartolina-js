@@ -23,6 +23,54 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
+<a id="backlog-77"></a>
+## 77. REFACTOR: one draw traversal for terrain and vector tiles
+
+**Opened:** 2026-09-18
+**Status:** open — pending promotion to an RFC; not before
+[RFC 14](rfc14-vector-rendering.md) gate 4
+**Related:** [rfc14-vector-rendering.md](rfc14-vector-rendering.md) §5.5,
+[rfc03-draw-traversal.md](rfc03-draw-traversal.md),
+[rfc13-elevation-store.md](rfc13-elevation-store.md) §6,
+[backlog 36](#backlog-36)
+
+Vector tiles are selected by a traversal of their own, the
+fitted-frontier descent RFC 3 left in place, over metatiles of their
+own. The tileserver derives those metatiles from a DEM
+(`mapproxy/src/mapproxy/generator/geodata-vector-tiled.cpp`), so their
+bounding volumes and height ranges restate what the terrain's tiles
+say, from a height source that is not the terrain the client draws.
+What is specific to the layer, its level range, tile range, display
+size and credits, is already in `layer.json`.
+
+Target shape: the terrain traversal becomes the only one, and a frame
+may run it several times. A pass is a descent and a sink, as now. The
+traversal stops reading metanodes; the descent answers its questions
+(culled, wants finer, wants covered, fallback fetches) and hides the
+metanodes behind them. Live vector content becomes a pass over the
+terrain's trees: a descent that selects leaves only, fits the vector
+layer's display size and stops at its level range, and a sink that
+draws the live batches of the vector tile with the selected id. The
+per-tile render object is abstracted with it, since this sink has no
+`TileRenderRig`. Vector metatiles, their client code and their
+tileserver generator are then removed, and with them the last DEM a
+`nohtc` vector layer needs on the server.
+
+RFC 14 prepares this and does not do it. Draped content is already
+selected by the colour pass. Drawing a live tile takes the tile id and
+nothing from a vector metanode, so after gate 4 the present selection
+is the only reader of vector metatiles, and this entry replaces a
+selector, not the drawing.
+
+To settle on promotion: a vector layer finer than the terrain's
+deepest level needs the descent to continue below the terrain tree's
+leaves, with computed tile ids and bounds inherited from the leaf. The
+stand-in rule while tiles load must keep today's behaviour, where a
+parent is drawn until all its children are ready, so live lines are
+never drawn by a parent and a child together.
+
+---
+
 <a id="backlog-76"></a>
 ## 76. BUG: mixed heightcoded payloads omit delivered-only 3D groups
 
