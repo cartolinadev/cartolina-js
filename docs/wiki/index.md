@@ -43,6 +43,12 @@ then branch into more specific documents as needed.
 RFCs are numbered in a plain integer sequence; see the RFC protocol
 in [AGENTS.md](../../AGENTS.md).
 
+- RFC 14 [rfc14-vector-rendering.md](rfc14-vector-rendering.md) —
+  replace vector rendering: planar geometry with terrain height applied
+  on the GPU at draw time, draped fills and ground-width lines,
+  persistent budgeted label placement, batched drawing, a worker pool;
+  removes worker heightcoding and the rendering of delivered heights
+
 - RFC 10 [rfc10-terrain-tile-container.md](rfc10-terrain-tile-container.md) —
   serve mesh and KTX2 normal map as one terrain-tile container file
   (mesh format v4): one DEM warp and one fetch per shaded tile, direct

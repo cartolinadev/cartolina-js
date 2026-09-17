@@ -27,7 +27,8 @@ across this file and [backlog-archive.md](backlog-archive.md).**
 ## 76. BUG: mixed heightcoded payloads omit delivered-only 3D groups
 
 **Opened:** 2026-09-17
-**Status:** open — fix deferred indefinitely
+**Status:** open — fix deferred indefinitely;
+[RFC 14](rfc14-vector-rendering.md) removes the mixed case
 **Related:** [rfc13-elevation-store.md](rfc13-elevation-store.md),
 `src/map/geodata-processor/worker-heightcoding.ts`
 
@@ -267,7 +268,8 @@ needed, FlatGeobuf is the candidate: one file, binary, with a JS reader.
 ## 67. Planar polygon features are dropped at parse
 
 **Opened:** 2026-09-11
-**Status:** open
+**Status:** open — tracked by [RFC 14](rfc14-vector-rendering.md),
+which draws fills as drapes instead of three-dimensional polygons
 **Related:** `src/map/geodata-processor/worker-heightcoding.ts`,
 [layer-protocol.md](layer-protocol.md)
 
@@ -362,7 +364,7 @@ bounding boxes and the coverage flag — and to keep readers off anything
 ## 61. PERF: legacy geodata/label pipeline is the CPU frame bottleneck
 
 **Opened:** 2026-09-02
-**Status:** open
+**Status:** open — promoted to [RFC 14](rfc14-vector-rendering.md)
 **Related:** [geodata-rendering-profiling.md](geodata-rendering-profiling.md),
 [geodata-rendering.md](geodata-rendering.md), [36](#backlog-36)
 
