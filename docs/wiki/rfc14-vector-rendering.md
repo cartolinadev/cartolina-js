@@ -256,10 +256,17 @@ client advertises `heightcoding.client` unconditionally, so version 1
 reaches it only from a server that ignores capabilities, or from the
 builder.
 
-A position that carries an authored height above terrain, which the
-builder can produce, keeps that height as a per-vertex offset; the
-draw adds it to the terrain height. Section 11 discusses authored
-absolute heights.
+Delivered heights fall into two classes, and the boundary tells them
+apart by their origin. A height the tileserver sampled from its DEM
+restates the terrain and is dropped. A height an application authored
+through the geodata builder is data and is kept, as one value per
+vertex with a mode per feature. In the builder's `float` mode it is a
+height above the terrain, and the draw adds it to the terrain height.
+In the builder's `fix` mode it is an absolute height, and the draw uses
+it in place of the terrain height, without a lookup. A server tile has
+neither: its features are on the terrain. Height modes apply to live
+geometry; draped geometry lies in the ground by definition and ignores
+them.
 
 **A tile owns what lies inside its extent.** Vector tiles overlap:
 features extend past the tile edge so that strokes and joins are
@@ -269,8 +276,12 @@ is drawn by two tiles of one level of detail.
 
 **Monolithic layers are tiled on the client.** A monolithic layer is
 one file in navigation SRS coordinates. The parse cuts it into tiles of
-the spatial division at a level derived from the layer's feature
-density. Rendering sees tiles only.
+the spatial division at a single level: the coarsest level at which no
+tile holds more than 512 features, and no deeper than level 12. Tiles
+without features are not created, so the tile count is bounded by the
+feature count. These tiles are drawn at every view level of detail, as
+the file is today; the style's visibility ranges thin them by scale.
+Rendering sees tiles only.
 
 
 ## 5. Geometry paths
@@ -359,6 +370,11 @@ The vertex shader expands the line to its screen width. It displaces
 the neighbouring vertices the same way to obtain the screen-space
 direction and the join. All live lines of one style layer in one tile
 form one batch.
+
+Joins built from neighbouring vertices leave no overlap inside one
+line. Two translucent features that cross blend twice where they
+cross, as two jobs do today. The batch is drawn in one pass; no
+offscreen pass is added for this.
 
 The elevation store draws vector tiles' units on demand: a drawn vector
 tile registers interest in its units, in place of today's sample sets.
@@ -464,41 +480,131 @@ content, and evicted with its tile.
 
 ## 9. Implementation and validation sequence
 
-Each gate leaves the map working and is measured before the next
-begins. The old and new paths coexist per geometry kind until gate 4.
+The work is a foundation step and four gates. A gate is a set of steps
+followed by a validation; the next gate starts only when the
+validation passes. The map works after every gate: the old and the new
+implementation coexist per kind of geometry until gate 4 deletes the
+old one. Every validation includes `npx tsc --noEmit` and the three
+screenshot tests.
 
-**Foundation.** A fill-in probe joins `test/perf`: it timestamps the
-worker's messages and reports fill-in time and per-tile turnaround for
-an entry of `test/urls.json`. A benchmark page renders the same
-OpenFreeMap area with an equivalent style in cartolina and in MapLibre
-GL JS with 3D terrain. The worker pool and the dispatch queue land
-here.
-*Exit:* in legacy mode, worker time and main-thread time overlap, and
-fill-in on `complex-terrain` drops accordingly.
+### 9.1 Foundation: measurement and worker scheduling
 
-**Gate 1: live lines.** The input boundary, tile ownership,
-subdivision, unit binding, and the batched line shader.
-*Exit:* lines follow the terrain between vertices; a terrain refinement
-causes no worker message; one draw call per style layer per tile;
-line fill-in ends with the last parse.
+Steps:
 
-**Gate 2: labels.** Draw-time anchor heights, keys, the placement pass,
-label batches, feature state.
-*Exit:* vector CPU cost on the profiling view under 4 ms; no placement
-work with a still camera; no duplicate label at a seam or across a
-level change; the three screenshot tests show the label set of the
-present implementation, differences explained.
+1. A fill-in probe joins `test/perf`. It timestamps the worker's
+   messages during a scripted zoom-out on an entry of `test/urls.json`
+   and reports the fill-in time, the number of worker outputs per
+   tile, and the per-tile time in the worker and on the main thread.
+2. A benchmark page renders one OpenFreeMap area with equivalent styles
+   in cartolina and in MapLibre GL JS with 3D terrain, and reports
+   fill-in time, CPU time per frame and GL draw calls for both.
+3. The baseline of both is recorded for `complex-terrain` and
+   `full-terrain`.
+4. The worker pool and the dispatch queue of section 6 replace the
+   worker per layer and its idle flag.
 
-**Gate 3: drapes.** Area fills and lines of ground width, the fill
-layer in the style schema, planar picking.
-*Exit:* fills render on all test styles; GPU memory within the budgets
-on desktop and on an iOS device; frame cost of a settled view
-unchanged by drapes.
+Validation: with `mapHeightcoding: 'legacy'`, worker time and
+main-thread time of consecutive tiles overlap, and the fill-in time on
+`complex-terrain` falls by at least a third against the baseline. The
+screenshot tests are unchanged.
 
-**Gate 4: removal.** Everything in section 7, the version 1 converter,
-client tiling of monolithic layers.
-*Exit:* the MapLibre benchmark meets goal 1; `geodata-rendering.md`
-describes the new implementation only.
+### 9.2 Gate 1: live lines
+
+Steps:
+
+1. The internal form of section 4 and its three converters, tile
+   ownership, and client tiling of monolithic layers.
+2. Subdivision of live lines.
+3. The elevation store serves unit textures to draws: a drawn vector
+   tile registers interest in its units, and a draw binds the finest
+   resident units with the ancestor fallback.
+4. The batched line vertex format and shader: height lookup, vertical
+   exaggeration, displacement along the normal, height modes,
+   expansion to screen width, joins.
+5. Lines with `line-flat: false` move to the new path; their jobs are
+   no longer built.
+
+Validation:
+
+- a terrain refinement under a drawn tile causes no worker message;
+- the frame profiler counts one draw call per style layer per tile for
+  live lines;
+- a test case with a sparse line across relief shows the line on the
+  terrain between its vertices;
+- the last live line appears on the frame after the last parse; and
+- hypotheses H1 and H2 of section 11 are evaluated.
+
+### 9.3 Gate 2: labels
+
+Steps:
+
+1. The MVT decoder retains feature ids
+   ([backlog 75](backlog.md#backlog-75)).
+2. Label batches: anchors displaced in the vertex shader, distance
+   range, culling angle and stick height as vertex attributes, the
+   per-tile opacity buffer.
+3. Label keys and the index that maps a key to its recorded outcome.
+4. The placement pass: importance order, density rules, overlap test,
+   time budget, resumption, restart conditions, fades.
+5. Anchor sample sets registered by the main thread; the terrain
+   tile's height range as the interim height.
+6. Feature state as a value in the per-tile buffer.
+7. Labels, icons and on-path text move to the new path; the hysteresis
+   table and the per-frame occupancy grid are no longer used.
+
+Validation:
+
+- vector CPU time on the profiling view is under 4 ms per frame;
+- with a still camera the placement pass does not run;
+- no label is drawn twice at a tile seam or across a level change;
+- with a still camera, the three screenshot tests show the label set
+  of the present implementation, every difference explained;
+- hover and selection restyle a label; and
+- hypotheses H3 and H4 are evaluated.
+
+### 9.4 Gate 3: drapes
+
+Steps:
+
+1. The fill layer type in the style schema, and the validation message
+   for a draped layer ordered above a live one.
+2. Fill triangulation and draped line expansion in the worker.
+3. The drape: rendering, sizing by texel fit, the cache entry, and its
+   place in the terrain tile's style layer stack.
+4. Drawing from an ancestor vector tile and redrawing on arrival.
+5. Planar picking of draped features.
+6. Lines with `line-flat: true` move to the drape; their jobs are no
+   longer built.
+
+Validation:
+
+- a test case with area fills renders them, continuous across tile
+  edges;
+- GPU memory stays within the cache budgets on desktop and on an iOS
+  device;
+- CPU time per frame of a settled view is unchanged by drapes;
+- hover and picking work on a fill; and
+- hypothesis H5 is evaluated.
+
+### 9.5 Gate 4: removal
+
+Steps:
+
+1. Everything listed in section 7 is deleted, with its configuration
+   keys. `heightcoding.client` is advertised unconditionally.
+2. The geodata builder's output enters through the input boundary with
+   its height modes.
+3. [geodata-rendering.md](geodata-rendering.md) is rewritten, and
+   [layer-protocol.md](layer-protocol.md) states that delivered heights
+   are dropped at input. Backlog entries 61, 67 and 76 close.
+
+Validation:
+
+- on the benchmark page, cartolina's fill-in time and its CPU time per
+  frame at a nadir view are within a factor of 1.5 of MapLibre's;
+- every goal of section 1 is measured and met; and
+- no source file refers to worker heightcoding or to delivered
+  heights outside the version 1 converter.
 
 
 ## 10. Alternatives
@@ -534,28 +640,45 @@ data-driven colours overlap. Earcut runs once per tile off the main
 thread; the saving does not justify the draw-time cost.
 
 
-## 11. Open questions
+## 11. Hypotheses
 
-1. **Authored absolute heights.** A builder feature can carry an
-   absolute height, such as a recorded flight track. The internal form
-   has no place for it. Either it is converted to an offset above
-   terrain once the terrain is known, or the form gains an absolute
-   height flag that bypasses the unit lookup.
-2. **Coarse vector tiles over fine terrain.** Where the vector layer's
-   finest level is far above the drawn terrain level, a live line
-   follows a coarser height field than the mesh under it. Today's
-   heightcoding has the same limit. Binding finer units per draw, or
-   cutting the batch by unit, would lift it.
-3. **Translucent live lines.** Joins computed from neighbouring
-   vertices avoid overlap between segments of one line; overlap between
-   features of one batch blends twice. Whether this needs an offscreen
-   pass is decided on the test styles.
-4. **Placement lag.** A budgeted pass publishes its result some frames
-   after the camera moves. The fade covers it in MapLibre; whether it
-   does under a fast oblique pan is a gate 2 measurement. The density
-   modes of [geodata-rendering.md](geodata-rendering.md) must produce
-   the same selection in a resumable pass as they do in a single one.
-5. **Monolithic tiling level.** Section 4 derives it from feature
-   density; the rule is not specified.
-6. **Drape resolution.** Twice the raster resolution is a starting
-   value. Thin casings at the horizon decide it.
+The design rests on five assumptions that only the implementation can
+confirm. Each names the gate that tests it and what the design does if
+it fails.
+
+**H1. Units one level below the vector tile give live lines adequate
+heights.** This is the resolution today's heightcoding requests, so the
+lines should sit on the terrain as well as they do now, including
+where the drawn terrain is finer than the vector layer's finest level.
+Gate 1 compares the screenshot tests and the sparse-line test case
+against the present implementation. If lines visibly leave the
+terrain, the parse cuts a tile's live batch into quadrant batches, two
+levels deep, and each binds the units of its own quadrant.
+
+**H2. Subdivision at most doubles the vertex count of live lines.**
+Vector tiles are already densely sampled along roads and rivers; long
+straight segments are rare. Gate 1 measures the growth on
+`complex-terrain` and `full-terrain`. If it exceeds a factor of two,
+the spacing is relaxed to four unit samples, 1/64 of the tile edge.
+
+**H3. A placement budget of 2 ms per frame, with a 300 ms fade, hides
+the lag between a camera move and the placement result.** These are
+MapLibre's values. The pass visits labels in importance order, so an
+unfinished run has already decided the labels that matter most. Gate 2
+tests a fast pan on the profiling view. If labels visibly overlap or
+blink, the budget becomes a quarter of the measured frame time, with
+2 ms as its floor.
+
+**H4. The density modes give the same selection when the pass is
+interrupted and resumed.** They should, because each decision depends
+only on decisions about more important labels, which a resumed pass
+has already made. Gate 2 compares label sets with a still camera
+against the present implementation. A mode for which this fails runs
+to completion inside one slice, for its style layer only.
+
+**H5. A drape at twice the raster tile resolution keeps a one-pixel
+casing legible to the horizon.** Gate 3 checks it on a test style with
+thin draped lines at a grazing camera angle. If the casing breaks up,
+tiles whose texel fit is below one get a drape at four times the
+raster resolution, and the memory validation of gate 3 is repeated
+with that setting.
