@@ -1,5 +1,11 @@
 # Session log
 
+## 2026-09-18 — Hierarchical shader templates
+
+Make shader structure readable in one template: nested snippets now own
+statement order and expression composition, while specialization supplies
+expansion data and register allocation. Generated GLSL is unchanged.
+
 **New entries go directly below this line, newest first — never below an
 existing entry, even one added earlier in the same session.**
 

@@ -105,3 +105,29 @@ sits in the geodata and label pipeline instead. That analysis lives in
   original pre-specialization profiling record, superseded by this page.
 - [backlog.md](backlog.md) — the rig-execution split (36) that carries
   specialization toward a general executor.
+
+## Authoring specialized shaders
+
+The tile fragment template owns statement order and GLSL expressions.
+The specializer supplies register allocation and a hierarchical expansion
+record; per-draw values remain uniforms. The template follows the shader's
+execution order so source selection and the operation consuming its result
+can be read together.
+
+The whole file is the root snippet. Nested snippets accept either
+`#pragma snippet name` / `#pragma end name` or
+`//%snippet name` / `//%end name`. Inline expressions use
+`/*%snippet name*/` / `/*%end name*/`. Closing names must match; there are
+no references between snippets.
+
+A child record expands once, an array repeats it in array order, and an
+omitted child or empty array emits nothing. Sibling order comes from the
+template. `${name}` reads a scalar from the current record or its nearest
+ancestor; child records are selected only from the current record.
+Substituted values are literal and are never parsed as template syntax.
+
+Standalone control lines disappear with their newline. Inline tags consume
+only their delimiters. Other whitespace is retained, with no implicit
+separator between repetitions. A backslash at the end of a physical line
+joins the next line, dropping its leading indentation. This lets authors
+wrap expressions without changing generated shader text.

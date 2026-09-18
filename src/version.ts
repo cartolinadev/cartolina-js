@@ -2,5 +2,5 @@
 // Do not edit manually.
 
 export default function getVersion(): string {
-    return '2.60.83-feature_camera_model.e53ebe46';
+    return '2.60.84-feature_hierarchical_shader_templates.a6f64f8c';
 }

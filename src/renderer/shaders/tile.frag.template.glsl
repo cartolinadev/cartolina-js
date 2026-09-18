@@ -1,25 +1,3 @@
-/*
- * tile.frag.template.glsl — the tile fragment shader, assembled
- * per layer-stack shape
- *
- * This file is never compiled as-is. The specializer
- * (tile-shader-specializer.ts) parses the named snippets below and
- * concatenates them into a complete fragment shader: the prologue
- * (varyings, uniforms, the shared opcode helper functions, and the
- * opening of main) followed by straight-line register and layer
- * code generated for one layer stack, then the epilogue.
- *
- * Each snippet runs from a //%snippet <name> line to a matching
- * //%end <name> line; the lines between are kept verbatim. ${name}
- * holes are filled by the specializer with generated register
- * names, indentation, and per-layer indices. A physical line ending
- * in a backslash continues onto the next, dropping the newline and
- * the continuation line's leading whitespace, so one output
- * statement can be wrapped here to stay within the line limit.
- */
-
-
-//%snippet prologue
 #version 300 es
 precision mediump float;
 
@@ -341,137 +319,92 @@ void main() {
     Eye eye = frameEye();
 
     vec3 flatNormal = normalize(cross(dFdx(vFragPos), dFdy(vFragPos)));
-//%end prologue
 
-
-//%snippet normalReg
+#pragma snippet normalRegisters
     vec3 n${depth} = flatNormal;
-//%end normalReg
-
-
-//%snippet colorReg
+#pragma end normalRegisters
+#pragma snippet colorRegisters
     vec3 c${depth};
-//%end colorReg
+#pragma end colorRegisters
 
-
-//%snippet guardOpen
+#pragma snippet layers
+    #pragma snippet guardOpen
     if ((renderFlags & ${flagMask}) == ${flagMask}) {
-//%end guardOpen
-
-
-//%snippet guardClose
-    }
-//%end guardClose
-
-
-//%snippet whitewash
-${ind}${op} = vec4(mix(vec3(${op}), vec3(1.0), ${ubo}.p2.y), ${op}.w);
-//%end whitewash
-
-
-//%snippet src.constant
-${ind}vec4 ${op} = vec4(${ubo}.p1.xyz, 1.0);
-//%end src.constant
-
-
-//%snippet src.texture
-${ind}vec4 ${op} = srcTexture(${texIdx}, ${maskIdx}, \
-    ${baseUv}, ${ubo}.p1, ${normalSampling});
-//%end src.texture
-
-
-//%snippet src.shade
-${ind}vec4 ${op} = srcShade(${nTop}, flatNormal, ${specular}, \
+    #pragma end guardOpen
+    #pragma snippet source
+        #pragma snippet constant
+${ind}vec4 op${idx} = vec4(uLayers.layers[${idx}].p1.xyz, 1.0);
+        #pragma end constant
+        #pragma snippet texture
+${ind}vec4 op${idx} = srcTexture(${texIdx}, ${maskIdx}, \
+    /*%snippet internal*/vTexCoords\
+    /*%end internal*/\
+    /*%snippet external*/vTexCoords2\
+    /*%end external*/, uLayers.layers[${idx}].p1, ${normalSampling});
+        #pragma end texture
+        #pragma snippet normal-flat
+${ind}vec4 op${idx} = vec4(flatNormal, 1.0);
+        #pragma end normal-flat
+        #pragma snippet shade
+${ind}vec4 op${idx} = srcShade(${nTop}, flatNormal, ${specular}, \
     light, eye, renderFlags);
-//%end src.shade
-
-
-//%snippet src.pop
-${ind}vec4 ${op} = vec4(1.0);
-//%end src.pop
-
-
-//%snippet src.atmDensity
-${ind}vec4 ${op} = vec4(vec3(vAtmDensity), 1.0);
-//%end src.atmDensity
-
-
-//%snippet src.none
-${ind}vec4 ${op} = vec4(0.0);
-//%end src.none
-
-
-//%snippet src.normalFlat
-${ind}vec4 ${op} = vec4(flatNormal, 1.0);
-//%end src.normalFlat
-
-
-//%snippet op.push
-${ind}${reg} = ${op}.xyz;
-//%end op.push
-
-
-//%snippet op.atmColor
-${ind}${reg} = atmColor(${op}.x, vec4(${reg}, 1.0)).xyz;
-//%end op.atmColor
-
-
-//%snippet op.shadows
+        #pragma end shade
+        #pragma snippet pop
+${ind}vec4 op${idx} = vec4(1.0);
+        #pragma end pop
+        #pragma snippet atm-density
+${ind}vec4 op${idx} = vec4(vec3(vAtmDensity), 1.0);
+        #pragma end atm-density
+        #pragma snippet none
+${ind}vec4 op${idx} = vec4(0.0);
+        #pragma end none
+    #pragma end source
+    #pragma snippet whitewash
+${ind}op${idx} = vec4(mix(vec3(op${idx}), vec3(1.0), \
+    uLayers.layers[${idx}].p2.y), op${idx}.w);
+    #pragma end whitewash
+    #pragma snippet operation
+        #pragma snippet push
+${ind}${reg} = op${idx}.xyz;
+        #pragma end push
+        #pragma snippet blend
+            #pragma snippet standard
+${ind}float op${idx}Alpha = uLayers.layers[${idx}].p2.x * op${idx}.w;
+                #pragma snippet overlay
+${ind}${base} = (1.0 - op${idx}Alpha) * ${base} + op${idx}Alpha * \
+    /*%snippet popped*/vec4(${popReg}, 1.0)\
+    /*%end popped*//*%snippet direct*/op${idx}/*%end direct*/.xyz;
+                #pragma end overlay
+                #pragma snippet add
+${ind}${base} = ${base} + op${idx}Alpha * \
+    /*%snippet popped*/vec4(${popReg}, 1.0)\
+    /*%end popped*//*%snippet direct*/op${idx}/*%end direct*/.xyz;
+                #pragma end add
+                #pragma snippet multiply
+${ind}${base} = (1.0 - op${idx}Alpha * (1.0 - \
+    /*%snippet popped*/vec4(${popReg}, 1.0)\
+    /*%end popped*//*%snippet direct*/op${idx}/*%end direct*/.xyz)) * ${base};
+                #pragma end multiply
+            #pragma end standard
+            #pragma snippet specular-multiply
+${ind}${base} = blendSpecularMultiply(${base}, \
+    /*%snippet popped*/vec4(${popReg}, 1.0)\
+    /*%end popped*//*%snippet direct*/op${idx}/*%end direct*/, light);
+            #pragma end specular-multiply
+        #pragma end blend
+        #pragma snippet atm-color
+${ind}${reg} = atmColor(op${idx}.x, vec4(${reg}, 1.0)).xyz;
+        #pragma end atm-color
+        #pragma snippet shadows
 ${ind}${reg} = applyShadows(${reg}, eye);
-//%end op.shadows
+        #pragma end shadows
+    #pragma end operation
+    #pragma snippet guardClose
+    }
+    #pragma end guardClose
 
-
-//%snippet blend.alpha
-${ind}float ${alphaVar} = ${alphaExpr};
-//%end blend.alpha
-
-
-//%snippet blend.overlay
-${ind}${base} = (1.0 - ${alpha}) * ${base} + ${alpha} * ${operand}.xyz;
-//%end blend.overlay
-
-
-//%snippet blend.add
-${ind}${base} = ${base} + ${alpha} * ${operand}.xyz;
-//%end blend.add
-
-
-//%snippet blend.multiply
-${ind}${base} = (1.0 - ${alpha} * (1.0 - ${operand}.xyz)) * ${base};
-//%end blend.multiply
-
-
-//%snippet blend.specularMultiply
-${ind}${base} = blendSpecularMultiply(${base}, ${operand}, light);
-//%end blend.specularMultiply
-
-
-//%snippet expr.blendAlpha
-${ubo}.p2.x * ${op}.w
-//%end expr.blendAlpha
-
-
-//%snippet expr.popOperand
-vec4(${popReg}, 1.0)
-//%end expr.popOperand
-
-
-//%snippet expr.uboRef
-uLayers.layers[${idx}]
-//%end expr.uboRef
-
-
-//%snippet uv.internal
-vTexCoords
-//%end uv.internal
-
-
-//%snippet uv.external
-vTexCoords2
-//%end uv.external
-
-
-//%snippet epilogue
-    fragColor = vec4(${top}, 1.0);
+#pragma end layers
+    fragColor = vec4(\
+    /*%snippet color*/c${index}\
+    /*%end color*//*%snippet black*/vec3(0.0)/*%end black*/, 1.0);
 }
-//%end epilogue
