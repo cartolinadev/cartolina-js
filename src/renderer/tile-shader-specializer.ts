@@ -12,7 +12,7 @@
  * programs are keyed by the structural shape of the layer stack.
  *
  * The template owns GLSL structure and expression composition. This
- * module supplies the register allocation, indentation, and per-layer
+ * module supplies the register allocation and per-layer
  * expansion data.
  */
 
@@ -65,10 +65,10 @@ export function layerSignature(
 
         if (layer.source === 'texture') {
             key += layer.srcTextureUVs![0]
-                + layer.srcTextureSampling![0];
+            + layer.srcTextureSampling![0];
             key += layer.srcTextureIdx;
             if (layer.srcTextureMaskIdx! >= 0)
-                key += `m${layer.srcTextureMaskIdx}`;
+            key += `m${layer.srcTextureMaskIdx}`;
         }
 
         if (layer.operation === 'blend')
@@ -101,25 +101,21 @@ export function specializeFragmentSource(layers: LayerDesc[]): string {
 
         source[layer.source] = {};
         if (popped) source.pop = { popReg: `${register}${depth - 1}` };
-        if (layer.source === 'shade') {
-
-            source.shade = {
-                nTop: `n${normalDepth - 1}`,
-                specular: layer.srcShadeType === 'specular',
-            };
-        }
-        if (layer.source === 'texture') {
-
-            source.texture = {
-                texIdx: layer.srcTextureIdx!,
-                maskIdx: layer.srcTextureMaskIdx !== undefined
-                    && layer.srcTextureMaskIdx >= 0
-                    ? layer.srcTextureMaskIdx : -1,
-                normalSampling: layer.srcTextureSampling === 'normal',
+        if (layer.source === 'shade') source.shade = {
+            nTop: `n${normalDepth - 1}`,
+            specular: layer.srcShadeType === 'specular',
+        };
+        if (layer.source === 'texture') source.texture = {
+            texIdx: layer.srcTextureIdx!,
+            maskIdx: layer.srcTextureMaskIdx !== undefined
+                && layer.srcTextureMaskIdx >= 0
+                ? layer.srcTextureMaskIdx : -1,
+            normalSampling: layer.srcTextureSampling === 'normal',
+            coordinates: {
                 [layer.srcTextureUVs === 'internal'
                     ? 'internal' : 'external']: {},
-            };
-        }
+            },
+        };
 
         if (layer.operation === 'push')
             operation.push = { reg: `${register}${depth}` };
@@ -128,9 +124,9 @@ export function specializeFragmentSource(layers: LayerDesc[]): string {
             const mode = layer.opBlendMode!;
             operation.blend = {
                 base: `${register}${depth - (popped ? 2 : 1)}`,
-                ...(mode === 'specular-multiply'
+                method: mode === 'specular-multiply'
                     ? { [mode]: {} }
-                    : { standard: { [mode]: {} } }),
+                    : { standard: { mode: { [mode]: {} } } },
             };
         }
         if (layer.operation === 'atm-color' || layer.operation === 'shadows')
@@ -151,7 +147,6 @@ export function specializeFragmentSource(layers: LayerDesc[]): string {
 
         return {
             idx, source, operation,
-            ind: layer.flagMask ? '        ' : '    ',
             guardOpen: layer.flagMask ? { flagMask: layer.flagMask } : [],
             guardClose: layer.flagMask ? {} : [],
             whitewash: layer.target === 'color' ? {} : [],
@@ -168,8 +163,8 @@ export function specializeFragmentSource(layers: LayerDesc[]): string {
         colorRegisters: Array.from(
             { length: maxColorDepth }, (_, depth) => ({ depth })),
         layers: records,
-        color: colorDepth >= 1 ? { index: colorDepth - 1 } : [],
-        black: colorDepth >= 1 ? [] : {},
+        finalColor: colorDepth >= 1
+            ? { color: { index: colorDepth - 1 } } : { black: {} },
     });
 }
 

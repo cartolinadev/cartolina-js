@@ -114,20 +114,35 @@ record; per-draw values remain uniforms. The template follows the shader's
 execution order so source selection and the operation consuming its result
 can be read together.
 
-The whole file is the root snippet. Nested snippets accept either
-`#pragma snippet name` / `#pragma end name` or
-`//%snippet name` / `//%end name`. Inline expressions use
-`/*%snippet name*/` / `/*%end name*/`. Closing names must match; there are
-no references between snippets.
+The whole file is the implicit root snippet. Blocks use
+`#pragma snip name(parameters)` and `#pragma end name`; `//%snip` and
+`//%end` are equivalent spellings. Names on closing directives must match.
+There are no references between snippets. Directive lines can separate
+GLSL tokens within an expression, so expressions use the same syntax as
+statement blocks.
 
-A child record expands once, an array repeats it in array order, and an
-omitted child or empty array emits nothing. Sibling order comes from the
-template. `${name}` reads a scalar from the current record or its nearest
-ancestor; child records are selected only from the current record.
-Substituted values are literal and are never parsed as template syntax.
+A declaration without a modifier requires exactly one instance. `optional`
+allows zero or one, `multi` allows zero or more, and `multi required`
+requires at least one. A `choice` requires exactly one selected direct
+child; its alternatives are ordinary single-instance snippets. Choice
+bodies contain only alternatives and whitespace.
 
-Standalone control lines disappear with their newline. Inline tags consume
-only their delimiters. Other whitespace is retained, with no implicit
-separator between repetitions. A backslash at the end of a physical line
-joins the next line, dropping its leading indentation. This lets authors
-wrap expressions without changing generated shader text.
+Data records contain declared scalar parameters and child records. A
+record means one instance; an array repeats it in array order. Omission
+means zero instances, subject to the declared cardinality. Sibling order
+comes from the template. `${name}` refers to a declared parameter in the
+current snippet or an ancestor. Child data never inherits. Parameter
+shadowing and parameter/child name collisions are rejected.
+
+Contracts are checked in all builds. Template construction checks nesting,
+names, cardinalities, and parameter declarations and uses. Expansion checks
+the entire selected data tree before emitting source, rejecting unexpected
+keys, missing parameters, invalid value shapes, and incorrect instance
+counts. Errors identify the snippet path; template errors also include the
+line in the parsed template. A parameter used only by an unselected branch
+remains valid because it is used within its declared scope.
+
+Template authors control indentation and line breaks. Control lines are
+removed; other text is preserved and substitutions are literal. The
+specializer supplies no indentation, and the expander does not reformat
+GLSL or interpret substituted values as template syntax.

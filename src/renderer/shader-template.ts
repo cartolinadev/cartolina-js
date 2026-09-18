@@ -1,127 +1,263 @@
-/* shader-template.ts - expand hierarchical shader snippets. */
+/* shader-template.ts - validate and expand hierarchical shader snippets. */
 
 /**
- * A shader template with hierarchical, data-driven snippets. Control tags
- * disappear; literal text and substituted scalar values are kept verbatim.
- * Parse once, then expand for each structural shader variant.
+ * Parses authored snippet contracts once and checks expansion data before
+ * emitting GLSL. Parameters have lexical scope; children use local data.
+ * Formatting belongs to the template and is preserved during expansion.
  */
 class ShaderTemplate {
 
+    /** Parse block directives and validate every branch's parameter scope. */
     constructor(source: string) {
 
-        // Join authored continuations before recognizing expansion sites.
-        source = source.replace(/\\\n[ \t]*/g, '');
-        const tokens = new RegExp(
-            String.raw`^[ \t]*(?:#pragma[ \t]+|//%)(snippet|end)\b`
-            + String.raw`([^\n]*)(?:\n|$)`
-            + String.raw`|/\*%(snippet|end)\b([\s\S]*?)(?:\*/|$)`
-            + String.raw`|\$\{([^}]+)\}`, 'gm');
-        const stack = [{ name: '<root>', nodes: this.nodes_ }];
-        let offset = 0;
+        const stack = [this.root_];
+        const lines = source.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+        const declaration = new RegExp(
+            '^([A-Za-z_][\\w-]*)(?:\\(([^)]*)\\))?'
+            + '(?:[ \\t]+(optional|multi(?: required)?|choice))?$');
 
-        for (const match of source.matchAll(tokens)) {
+        lines.forEach((text, index) => {
 
-            const current = stack[stack.length - 1];
-            current.nodes.push(source.slice(offset, match.index));
-            offset = match.index! + match[0].length;
+            const line = index + 1;
+            const parent = stack[stack.length - 1];
+            const path = stack.map(node => node.name).join('.');
+            const fail = (message: string): never => {
+                throw new Error(`${path} (line ${line}): ${message}`);
+            };
+            const directive = text.trimEnd().match(
+                /^\s*(?:#pragma[ \t]+|\/\/%)(snip\w*|end)\b(.*)$/);
 
-            if (match[5] !== undefined) {
+            if (directive) {
 
-                current.nodes.push({ kind: 'scalar', name: match[5] });
-                continue;
+                const [, command, argument] = directive;
+                if (command === 'end') {
+
+                    if (stack.length === 1 || argument.trim() !== parent.name)
+                        fail(`unexpected end '${argument.trim()}'`);
+                    stack.pop();
+                }
+
+                if (command !== 'end') {
+
+                    const match = argument.trim().match(declaration);
+                    if (command !== 'snip' || !match)
+                        fail(`invalid snippet declaration '${text.trim()}'`);
+                    const [, name, parameters, mode] = match!;
+                    const snippet: ShaderTemplate.Snippet = {
+                        name, line, parts: [],
+                        parameters: parameters?.trim()
+                            ? parameters.split(',').map(name => name.trim())
+                            : [],
+                        mode: (mode ?? 'one') as ShaderTemplate.Mode,
+                    };
+                    parent.parts.push(snippet);
+                    stack.push(snippet);
+                }
+                return;
             }
 
-            if (match[3] && !match[0].endsWith('*/'))
-                throw new Error(`Unclosed shader tag: ${match[0]}`);
+            // Substitutions are parsed once; their values are never reparsed.
+            let offset = 0;
+            for (const match of text.matchAll(/\$\{([^}]*)\}/g)) {
 
-            const command = match[1] ?? match[3];
-            const name = (match[2] ?? match[4]).trim();
-            if (!/^[\w.-]+$/.test(name))
-                throw new Error(`Invalid shader snippet tag: ${match[0]}`);
-
-            if (command === 'snippet') {
-
-                const nodes: ShaderTemplate.Node[] = [];
-                current.nodes.push({ kind: 'snippet', name, nodes });
-                stack.push({ name, nodes });
+                parent.parts.push(text.slice(offset, match.index));
+                parent.parts.push({ parameter: match[1], line });
+                offset = match.index! + match[0].length;
             }
+            const tail = text.slice(offset);
+            if (tail.includes('${')) fail('unclosed parameter substitution');
+            parent.parts.push(tail);
+        });
 
-            if (command === 'end') {
+        if (stack.length !== 1) {
 
-                if (stack.length === 1 || current.name !== name)
-                    throw new Error(
-                        `Shader snippet '${current.name}' closed by '${name}'`);
-                stack.pop();
-            }
-        }
-
-        if (stack.length !== 1)
+            const node = stack[stack.length - 1];
             throw new Error(
-                `Unclosed shader snippet '${stack[stack.length - 1].name}'`);
-        this.nodes_.push(source.slice(offset));
+                `${stack.map(node => node.name).join('.')} `
+                + `(line ${node.line}): unclosed snippet`);
+        }
+        this.checkTemplate(this.root_, new Map(), 'root');
     }
 
-    /** Expand children locally; scalar values inherit from ancestor records. */
+    /** Validate the complete selected tree before emitting any shader text. */
     expand(data: ShaderTemplate.Data): string {
 
+        this.checkData(this.root_, data, 'root');
         const output: string[] = [];
-        const scopes: ShaderTemplate.Data[] = [];
-        const visit = (
-            nodes: ShaderTemplate.Node[], record: ShaderTemplate.Data,
+        const emit = (
+            node: ShaderTemplate.Snippet,
+            record: ShaderTemplate.Data,
+            inherited: ShaderTemplate.Data,
         ): void => {
 
-            scopes.unshift(record);
-            for (const node of nodes) {
+            const scope = { ...inherited, ...record };
+            for (const part of node.parts) {
 
-                if (typeof node === 'string') {
+                if (typeof part === 'string') output.push(part);
+                if (typeof part !== 'string' && 'parameter' in part)
+                    output.push(String(scope[part.parameter]));
+                if (typeof part !== 'string' && 'parts' in part) {
 
-                    output.push(node);
-                    continue;
-                }
-
-                if (node.kind === 'scalar') {
-
-                    const scope = scopes.find(s =>
-                        Object.prototype.hasOwnProperty.call(s, node.name));
-                    const value = scope?.[node.name];
-                    if (__DEV__ && (value === undefined
-                        || typeof value === 'object'))
-                        throw new Error(`Missing shader scalar '${node.name}'`);
-                    output.push(String(value));
-                }
-
-                if (node.kind === 'snippet') {
-
-                    const child = Object.prototype.hasOwnProperty.call(
-                        record, node.name)
-                        ? record[node.name] : undefined;
-                    if (child === undefined) continue;
-                    if (__DEV__ && (child === null || typeof child !== 'object'))
-                        throw new Error(`Invalid shader child '${node.name}'`);
-                    const records = Array.isArray(child) ? child : [child];
-                    for (const entry of records)
-                        visit(node.nodes, entry as ShaderTemplate.Data);
+                    const value = Object.prototype.hasOwnProperty.call(
+                        record, part.name) ? record[part.name] : undefined;
+                    for (const child of this.instances(value))
+                        emit(part, child as ShaderTemplate.Data, scope);
                 }
             }
-            scopes.shift();
         };
 
-        visit(this.nodes_, data);
+        emit(this.root_, this.instances(data)[0] as ShaderTemplate.Data, {});
         return output.join('');
     }
 
-    private readonly nodes_: ShaderTemplate.Node[] = [];
+    private checkTemplate(
+        node: ShaderTemplate.Snippet,
+        inherited: Map<string, { used: boolean }>,
+        path: string,
+    ): void {
+
+        const fail = (message: string, line = node.line): never => {
+            throw new Error(`${path} (line ${line}): ${message}`);
+        };
+        const bindings = new Map(inherited);
+        for (const name of node.parameters) {
+
+            if (!/^[A-Za-z_]\w*$/.test(name))
+                fail(`invalid parameter '${name}'`);
+            if (bindings.has(name))
+                fail(`parameter '${name}' already declared`);
+            bindings.set(name, { used: false });
+        }
+
+        const children = new Set<string>();
+        for (const part of node.parts) {
+
+            if (typeof part === 'string') {
+
+                if (node.mode === 'choice' && part.trim())
+                    fail('choice may contain only alternatives and whitespace');
+                continue;
+            }
+            if ('parameter' in part) {
+
+                if (node.mode === 'choice')
+                    fail('choice cannot contain substitutions', part.line);
+                const binding = bindings.get(part.parameter);
+                if (!binding) fail(`undeclared '${part.parameter}'`, part.line);
+                binding!.used = true;
+            }
+            if ('parts' in part) {
+
+                if (children.has(part.name) || bindings.has(part.name))
+                    fail(`conflicting child '${part.name}'`, part.line);
+                if (node.mode === 'choice' && part.mode !== 'one')
+                    fail('choice alternatives must be single instances',
+                        part.line);
+                children.add(part.name);
+                this.checkTemplate(part, bindings, `${path}.${part.name}`);
+            }
+        }
+        if (node.mode === 'choice' && !children.size)
+            fail('choice requires alternatives');
+        for (const name of node.parameters) {
+            if (!bindings.get(name)!.used) fail(`unused parameter '${name}'`);
+        }
+    }
+
+    private checkData(
+        node: ShaderTemplate.Snippet,
+        value: ShaderTemplate.Value | undefined,
+        path: string,
+    ): void {
+
+        const fail = (message: string): never => {
+            throw new Error(`${path}: ${message}`);
+        };
+        const records = this.instances(value);
+        const count = records.length;
+        if ((node.mode === 'one' || node.mode === 'choice') && count !== 1)
+            fail(`expected exactly one instance, got ${count}`);
+        if (node.mode === 'optional' && count > 1)
+            fail(`expected zero or one instance, got ${count}`);
+        if (node.mode === 'multi required' && count === 0)
+            fail('expected at least one instance, got 0');
+
+        const children = node.parts.filter(
+            (part): part is ShaderTemplate.Snippet =>
+                typeof part !== 'string' && 'parts' in part);
+        const keys = new Set([...node.parameters,
+            ...children.map(child => child.name)]);
+
+        for (const [index, record] of records.entries()) {
+
+            const at = node.mode.startsWith('multi')
+                ? `${path}[${index}]` : path;
+            const error = (message: string): never => {
+                throw new Error(`${at}: ${message}`);
+            };
+            if (record === null || typeof record !== 'object'
+                || Array.isArray(record)) error('expected a data record');
+            const data = record as ShaderTemplate.Data;
+            for (const name of Object.keys(data)) {
+                if (!keys.has(name)) error(`unexpected key '${name}'`);
+            }
+            for (const name of node.parameters) {
+
+                const scalar = Object.prototype.hasOwnProperty.call(data, name)
+                    ? data[name] : undefined;
+                if (typeof scalar !== 'string' && typeof scalar !== 'number'
+                    && typeof scalar !== 'boolean')
+                    error(`expected scalar parameter '${name}'`);
+            }
+
+            const supplied = (name: string): ShaderTemplate.Value | undefined =>
+                Object.prototype.hasOwnProperty.call(data, name)
+                    ? data[name] : undefined;
+            if (node.mode === 'choice') {
+
+                const selected = children.filter(child =>
+                    this.instances(supplied(child.name)).length > 0);
+                if (selected.length !== 1)
+                    error(`expected exactly one child, got ${selected.length}`);
+                const child = selected[0];
+                this.checkData(child, supplied(child.name),
+                    `${at}.${child.name}`);
+            }
+            if (node.mode !== 'choice') {
+
+                for (const child of children)
+                    this.checkData(child, supplied(child.name),
+                        `${at}.${child.name}`);
+            }
+        } // records
+    }
+
+    private instances(
+        value: ShaderTemplate.Value | undefined,
+    ): ShaderTemplate.Value[] {
+
+        if (value === undefined) return [];
+        return Array.isArray(value) ? value : [value];
+    }
+
+    private readonly root_: ShaderTemplate.Snippet = {
+        name: 'root', line: 1, mode: 'one', parameters: [], parts: [],
+    };
 }
 
 namespace ShaderTemplate {
 
-    export type Data = {
-        [name: string]: string | number | boolean | Data | Data[] | undefined;
+    export type Value = string | number | boolean | Data | Data[];
+    export type Data = { [name: string]: Value | undefined };
+    export type Mode =
+        'one' | 'optional' | 'multi' | 'multi required' | 'choice';
+    export type Snippet = {
+        name: string;
+        line: number;
+        mode: Mode;
+        parameters: string[];
+        parts: (string | { parameter: string; line: number } | Snippet)[];
     };
-
-    export type Node = string
-        | { kind: 'scalar'; name: string }
-        | { kind: 'snippet'; name: string; nodes: Node[] };
 }
 
 export default ShaderTemplate;

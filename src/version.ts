@@ -2,5 +2,5 @@
 // Do not edit manually.
 
 export default function getVersion(): string {
-    return '2.60.85-feature_hierarchical_shader_templates.9ff10470';
+    return '2.60.86-feature_hierarchical_shader_templates.85ba00b3';
 }

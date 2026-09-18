@@ -1,5 +1,11 @@
 # Session log
 
+## 2026-09-18 — Explicit shader template contracts
+
+Make shader templates readable and catch authoring errors before GLSL
+compilation. Snippets declare parameters and cardinality, expansion checks
+the selected data tree, and indentation belongs entirely to the template.
+
 ## 2026-09-18 — Whitewash popped color operands
 
 Fix ignored whitewash on pop layers by initializing the real operand before
