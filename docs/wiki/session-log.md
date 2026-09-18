@@ -1,5 +1,10 @@
 # Session log
 
+## 2026-09-18 — Whitewash popped color operands
+
+Fix ignored whitewash on pop layers by initializing the real operand before
+common color processing. All blend sources now follow the same path.
+
 ## 2026-09-18 — Hierarchical shader templates
 
 Make shader structure readable in one template: nested snippets now own

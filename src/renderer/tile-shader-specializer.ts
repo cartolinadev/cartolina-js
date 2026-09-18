@@ -96,13 +96,11 @@ export function specializeFragmentSource(layers: LayerDesc[]): string {
         const depth = layer.target === 'color' ? colorDepth : normalDepth;
         const register = layer.target === 'color' ? 'c' : 'n';
         const popped = layer.source === 'pop';
-        const operand = popped
-            ? { popped: {}, popReg: `${register}${depth - 1}` }
-            : { direct: {} };
         const source: ShaderTemplate.Data = {};
         const operation: ShaderTemplate.Data = {};
 
         source[layer.source] = {};
+        if (popped) source.pop = { popReg: `${register}${depth - 1}` };
         if (layer.source === 'shade') {
 
             source.shade = {
@@ -131,8 +129,8 @@ export function specializeFragmentSource(layers: LayerDesc[]): string {
             operation.blend = {
                 base: `${register}${depth - (popped ? 2 : 1)}`,
                 ...(mode === 'specular-multiply'
-                    ? { [mode]: operand }
-                    : { standard: { [mode]: operand } }),
+                    ? { [mode]: {} }
+                    : { standard: { [mode]: {} } }),
             };
         }
         if (layer.operation === 'atm-color' || layer.operation === 'shadows')

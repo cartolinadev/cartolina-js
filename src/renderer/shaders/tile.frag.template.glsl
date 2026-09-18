@@ -350,7 +350,7 @@ ${ind}vec4 op${idx} = srcShade(${nTop}, flatNormal, ${specular}, \
     light, eye, renderFlags);
         #pragma end shade
         #pragma snippet pop
-${ind}vec4 op${idx} = vec4(1.0);
+${ind}vec4 op${idx} = vec4(${popReg}, 1.0);
         #pragma end pop
         #pragma snippet atm-density
 ${ind}vec4 op${idx} = vec4(vec3(vAtmDensity), 1.0);
@@ -372,24 +372,20 @@ ${ind}${reg} = op${idx}.xyz;
 ${ind}float op${idx}Alpha = uLayers.layers[${idx}].p2.x * op${idx}.w;
                 #pragma snippet overlay
 ${ind}${base} = (1.0 - op${idx}Alpha) * ${base} + op${idx}Alpha * \
-    /*%snippet popped*/vec4(${popReg}, 1.0)\
-    /*%end popped*//*%snippet direct*/op${idx}/*%end direct*/.xyz;
+    op${idx}.xyz;
                 #pragma end overlay
                 #pragma snippet add
 ${ind}${base} = ${base} + op${idx}Alpha * \
-    /*%snippet popped*/vec4(${popReg}, 1.0)\
-    /*%end popped*//*%snippet direct*/op${idx}/*%end direct*/.xyz;
+    op${idx}.xyz;
                 #pragma end add
                 #pragma snippet multiply
 ${ind}${base} = (1.0 - op${idx}Alpha * (1.0 - \
-    /*%snippet popped*/vec4(${popReg}, 1.0)\
-    /*%end popped*//*%snippet direct*/op${idx}/*%end direct*/.xyz)) * ${base};
+    op${idx}.xyz)) * ${base};
                 #pragma end multiply
             #pragma end standard
             #pragma snippet specular-multiply
 ${ind}${base} = blendSpecularMultiply(${base}, \
-    /*%snippet popped*/vec4(${popReg}, 1.0)\
-    /*%end popped*//*%snippet direct*/op${idx}/*%end direct*/, light);
+    op${idx}, light);
             #pragma end specular-multiply
         #pragma end blend
         #pragma snippet atm-color

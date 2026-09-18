@@ -23,32 +23,6 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
-<a id="backlog-77"></a>
-## 77. BUG: the tile shader specializer skips whitewash on `pop` layers
-
-**Opened:** 2026-09-18
-**Status:** open
-**Related:** `src/renderer/tile-shader-specializer.ts`,
-`src/renderer/shaders/tile.frag.template.glsl`, `src/map/tile-render-rig.ts`
-(`PopLayer`)
-
-`source: 'pop'` should only name where a layer's value comes from, not
-change its downstream treatment. The retired interpreter agreed: a
-popped value went through the same unconditional whitewash mix as any
-other source. The specializer (since `cb5dc46d`) does not — `pop` gets a
-dummy `op${idx} = vec4(1.0)` and the real value is read via a separate
-`popReg`/`popped` branch in the blend snippet that bypasses whitewash
-entirely, so `tgtColorWhitewash` is silently ignored on `pop` layers.
-
-Unobserved today because every `pop` layer passes `tgtColorWhitewash: 0`,
-but `PopLayer`'s field isn't typed to enforce that.
-
-Fix: assign `op${idx} = vec4(${popReg}, 1.0)` directly and drop the
-`popped`/`direct` snippet split, so `pop` flows through whitewash and
-blend like any other source.
-
----
-
 <a id="backlog-76"></a>
 ## 76. BUG: mixed heightcoded payloads omit delivered-only 3D groups
 
