@@ -146,3 +146,8 @@ Template authors control indentation and line breaks. Control lines are
 removed; other text is preserved and substitutions are literal. The
 specializer supplies no indentation, and the expander does not reformat
 GLSL or interpret substituted values as template syntax.
+
+Mask coverage is a structural shader choice. The discard variant includes
+mask uniforms and the coverage test; the discard-free variant contains
+neither. Both variants remain separately cached, and mask enablement within
+the discard variant remains a per-draw uniform.

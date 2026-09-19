@@ -21,10 +21,10 @@ in float vVerticalExaggeration;
 
 // other uniforms
 uniform vec3 uUpVector;
-#ifdef TILE_DISCARD
-uniform sampler2D uMask;
-uniform bool uMaskEnabled;
-#endif
+#pragma snip maskUniforms optional
+    uniform sampler2D uMask;
+    uniform bool uMaskEnabled;
+#pragma end maskUniforms
 
 // render target
 out vec4 fragColor;
@@ -308,12 +308,12 @@ void main() {
 
     int renderFlags = frameRenderFlags();
 
-#ifdef TILE_DISCARD
-    if (uMaskEnabled) {
-        float covered = texture(uMask, vTexCoords2).r;
-        if (covered > frameMaskThreshold()) discard;
-    }
-#endif
+    #pragma snip discard optional
+        if (uMaskEnabled) {
+            float covered = texture(uMask, vTexCoords2).r;
+            if (covered > frameMaskThreshold()) discard;
+        }
+    #pragma end discard
 
     Light light = frameLight();
     Eye eye = frameEye();

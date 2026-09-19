@@ -85,7 +85,9 @@ export function layerSignature(
 
 
 /** Build expansion data without assembling GLSL expressions or statements. */
-export function specializeFragmentSource(layers: LayerDesc[]): string {
+export function specializeFragmentSource(
+    layers: LayerDesc[], discard: boolean,
+): string {
 
     let colorDepth = 0;
     let normalDepth = 1;
@@ -158,6 +160,8 @@ export function specializeFragmentSource(layers: LayerDesc[]): string {
     // (a flag-gated normal layer) leaves the stack top at the
     // flat normal, matching the interpreter's runtime stack
     return template.expand({
+        maskUniforms: discard ? {} : [],
+        discard: discard ? {} : [],
         normalRegisters: Array.from(
             { length: maxNormalDepth }, (_, depth) => ({ depth })),
         colorRegisters: Array.from(

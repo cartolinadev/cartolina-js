@@ -1,5 +1,11 @@
 # Session log
 
+## 2026-09-18 — Specialize terrain discard coverage
+
+Bring mask coverage into shader specialization: optional snippets select
+its uniforms and discard code, replacing the separate define-injection
+path while retaining the two cached program variants.
+
 ## 2026-09-18 — Explicit shader template contracts
 
 Make shader templates readable and catch authoring errors before GLSL

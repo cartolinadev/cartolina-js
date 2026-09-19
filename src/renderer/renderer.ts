@@ -19,11 +19,7 @@ import { defaultOverrides, type Overrides } from '../map/overrides';
 import type * as viewerConfig from '../viewer-config';
 import type Map from '../map/map';
 import { TextureBlend } from './textureblend';
-import {
-    type LayerDesc,
-    layerSignature,
-    specializeFragmentSource,
-} from './tile-shader-specializer';
+import * as tileShader from './tile-shader-specializer';
 
 import shaderTileVert from './shaders/tile.vert.glsl';
 
@@ -492,24 +488,22 @@ get curSize(): Readonly<Size2> {
  * replaces the interpreter loop with straight-line GLSL.
  */
 programTileSpecialized(
-    layers: LayerDesc[],
+    layers: tileShader.LayerDesc[],
     discard: boolean,
 ): GpuProgram {
 
-    const sig = layerSignature(layers);
+    const sig = tileShader.layerSignature(layers);
     const cacheKey = discard ? `d|${sig}` : sig;
 
     const cached = this.specializedPrograms[cacheKey];
     if (cached) return cached;
 
-    const fragSource = specializeFragmentSource(layers);
-
-    const defines = discard ? ['TILE_DISCARD'] : [];
+    const fragSource = tileShader.specializeFragmentSource(layers, discard);
 
     const count = Object.keys(this.specializedPrograms).length;
 
     const program = this.buildTileColorProgram(
-        `tile-spec-${count}`, defines, fragSource);
+        `tile-spec-${count}`, fragSource);
 
     this.specializedPrograms[cacheKey] = program;
 
@@ -521,15 +515,13 @@ programTileSpecialized(
 }
 
 /**
- * Build a tile color program with the shared bindings, optionally
- * compiling the masked variant via preprocessor defines.
+ * Build a specialized tile color program with the shared bindings.
  * @name diagnostic program name
- * @defines preprocessor macros to define (e.g. `['TILE_DISCARD']`)
  */
 
 private buildTileColorProgram(
-    name: string, defines: string[],
-    fragSource: string): GpuProgram {
+    name: string, fragSource: string,
+): GpuProgram {
 
     let atmBindings = {}
 
@@ -544,7 +536,7 @@ private buildTileColorProgram(
             uboFrame: Renderer.UniformBlockName.Frame,
             uboLayers: Renderer.UniformBlockName.Layers,
             ...atmBindings
-        }, { uTexAtmDensity: this.textureIdxs.atmosphere }, defines);
+        }, { uTexAtmDensity: this.textureIdxs.atmosphere });
 }
 
 /**
