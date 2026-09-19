@@ -1,5 +1,12 @@
 # Session log
 
+## 2026-09-19 — Drop the flat-normal layer source
+
+The layer record's source set no longer includes a flat normal, so its
+shader snippet, its ubo encoding and its entry in the specializer's
+descriptor type are gone. Layer signatures key a source by its first
+letter, and the remaining six are distinct again.
+
 ## 2026-09-19 — One declaration for the tile layer record
 
 Reading the layer record's field set meant assembling eight variant types,

@@ -352,10 +352,6 @@ void main() {
                 , uLayers.layers[${idx}].p1, ${normalSampling});
             #pragma end texture
 
-            #pragma snip normal-flat
-                vec4 op${idx} = vec4(flatNormal, 1.0);
-            #pragma end normal-flat
-
             #pragma snip shade(specular) counter(top = n - 1)
                 vec4 op${idx} = srcShade(n${top}, flatNormal, ${specular},
                     light, eye, renderFlags);

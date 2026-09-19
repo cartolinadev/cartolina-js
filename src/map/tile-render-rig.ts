@@ -886,10 +886,10 @@ export class TileRenderRig {
                 });
 
             }
-            // normal-flat push removed: the shader pre-pushes flatNormal as
-            // the normal-stack baseline before the layer loop, so bump
-            // layers always have a valid normal to blend into even when
-            // FlagNormalMaps is off.
+
+            // the shader declares the normal stack with flatNormal at its
+            // base, so bump layers always have a valid normal to blend
+            // into.
         }
 
         // add bump layers, if any
@@ -1693,8 +1693,7 @@ enum UboSource {
     Shade              = 3,
     AtmDensity         = 4,
     Shadows            = 5,
-    None               = 6,
-    NormalFlat         = 7
+    None               = 6
 }
 
 
@@ -1745,8 +1744,7 @@ const TargetMap = { color: UboTarget.Color, normal: UboTarget.Normal } as const;
 
 const SourceMap = { constant: UboSource.Constant, shade: UboSource.Shade,
     pop: UboSource.Pop, 'atm-density': UboSource.AtmDensity,
-    texture: UboSource.Texture, none: UboSource.None,
-    'normal-flat': UboSource.NormalFlat } as const;
+    texture: UboSource.Texture, none: UboSource.None } as const;
 
 const OpMap = { blend: UboOperation.Blend, push: UboOperation.Push,
     'atm-color': UboOperation.AtmColor,

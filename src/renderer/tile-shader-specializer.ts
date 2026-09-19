@@ -25,7 +25,7 @@ export type LayerDesc = {
     target: 'color' | 'normal';
     source:
         | 'constant' | 'texture' | 'shade' | 'pop'
-        | 'atm-density' | 'none' | 'normal-flat';
+        | 'atm-density' | 'none';
     operation:
         | 'push' | 'blend' | 'atm-color' | 'shadows';
 
