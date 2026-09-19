@@ -43,6 +43,13 @@ then branch into more specific documents as needed.
 RFCs are numbered in a plain integer sequence; see the RFC protocol
 in [AGENTS.md](../../AGENTS.md).
 
+- RFC 12
+  [rfc12-public-type-declarations.md](rfc12-public-type-declarations.md) —
+  ship the public type declarations: export the public types from both
+  entries, close the declaration graph, publish a type-only package
+  against a release version, and generate the user-facing reference
+  from the same declarations
+
 - RFC 10 [rfc10-terrain-tile-container.md](rfc10-terrain-tile-container.md) —
   serve mesh and KTX2 normal map as one terrain-tile container file
   (mesh format v4): one DEM warp and one fetch per shaded tile, direct
