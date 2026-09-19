@@ -1166,7 +1166,7 @@ export class TileRenderRig {
         if (this.collapsed) gpuCache.updateItem(this.collapsed.cacheItem);
 
         // check first bump GPU texture ready (read-only — no upload)
-        const firstBumpLayer = stack[firstBump] as TextureBlendLayer;
+        const firstBumpLayer = stack[firstBump] as TextureLayer;
         if (!firstBumpLayer.srcTextureTexture.getGpuTexture()) return;
 
         // extract blend source handle
@@ -1184,21 +1184,21 @@ export class TileRenderRig {
 
         for (let i = firstBump; i < stack.length; i++) {
 
-            const l = stack[i];
-            if (l.target === 'normal'
-                    && (l.operation === 'push' || l.source === 'pop')) break;
-            if (l.target !== 'normal' || l.source !== 'texture'
-                    || l.operation !== 'blend' || l.rt.optimizedOut) continue;
+            const layer = stack[i];
+            if (layer.target === 'normal' && (layer.operation === 'push'
+                    || layer.source === 'pop')) break;
+            if (layer.target !== 'normal' || layer.source !== 'texture'
+                    || layer.operation !== 'blend'
+                    || layer.rt.optimizedOut) continue;
 
-            const bumpLayer = l as TextureBlendLayer;
-            const bumpGpu = bumpLayer.srcTextureTexture.getGpuTexture();
+            const bumpGpu = layer.srcTextureTexture.getGpuTexture();
             if (!bumpGpu) break;
             const bumpHandle = bumpGpu.texture;
             if (!bumpHandle) break;
 
-            const alpha = bumpLayer.opBlendAlpha.mode === 'constant'
-                ? bumpLayer.opBlendAlpha.value
-                : (bumpLayer.rt.alpha ?? 0);
+            const alpha = layer.opBlendAlpha.mode === 'constant'
+                ? layer.opBlendAlpha.value
+                : (layer.rt.alpha ?? 0);
             nmb.blend(bumpHandle, alpha);
             collectedIndices.push(i);
         }
@@ -1550,7 +1550,7 @@ export class TileRenderRig {
      * the base normal-map push layer while a collapse is active, the
      * layer's own texture otherwise. Null when not resident.
      */
-    private mainGpuTexture(layer: TextureBlendLayer | TexturePushLayer) {
+    private mainGpuTexture(layer: TextureLayer) {
 
         if (this.collapsed && layer.target === 'normal'
                 && layer.operation === 'push')
@@ -1627,82 +1627,46 @@ type LayerRuntime = {
     alpha?: number,
 }
 
-type BaseLayer = {
+type Layer = {
 
     target: 'color' | 'normal',
     necessity: Necessity;
+
     tgtColorWhitewash?: number,
     flagMask?: Renderer.RenderFlags,
     rt: LayerRuntime,
-}
 
-type ConstantBlendLayer = BaseLayer & {
-    source: 'constant',
-    operation: 'blend',
-    srcConstant: [number, number, number],
-    opBlendMode: BlendMode,
-    opBlendAlpha: Alpha,
-}
+// what the source contributes: the operand value
+} & (
+    | { source: 'constant',
+        srcConstant: [number, number, number] }
 
-type ConstantPushLayer = BaseLayer & {
-    source: 'constant',
-    operation: 'push',
-    srcConstant: [number, number, number],
-}
+    | { source: 'shade',
+        srcShadeType: 'diffuse' | 'specular',
+        srcShadeNormal: 'normal-map' | 'flat' }
 
-type ShadeLayer = BaseLayer & {
-    source: 'shade',
-    operation: 'blend',
-    srcShadeType: 'diffuse' | 'specular',
-    srcShadeNormal: 'normal-map' | 'flat',
-    opBlendMode: BlendMode,
-    opBlendAlpha: Alpha,
-}
+    | { source: 'texture',
+        srcTextureTexture: MapTexture,
+        srcTextureUVs: 'internal' | 'external',
+        srcTextureSampling: 'raw' | 'normal' }
 
-type TextureBlendLayer = BaseLayer & {
-    source: 'texture',
-    operation: 'blend',
-    srcTextureTexture: MapTexture,
-    srcTextureUVs: 'internal' | 'external',
-    srcTextureSampling: 'raw' | 'normal',
-    opBlendMode: BlendMode,
-    opBlendAlpha: Alpha,
-}
+    | { source: 'pop' }
+    | { source: 'atm-density' }
+    | { source: 'none' }
 
-type TexturePushLayer = BaseLayer & {
-    source: 'texture',
-    operation: 'push',
-    srcTextureTexture: MapTexture,
-    srcTextureUVs: 'internal' | 'external',
-    srcTextureSampling: 'raw' | 'normal',
-}
+// what the operation does with the operand
+) & (
+    | { operation: 'blend',
+        opBlendMode: BlendMode,
+        opBlendAlpha: Alpha }
 
-type PopLayer = BaseLayer & {
-    source: 'pop',
-    operation: 'blend',
-    opBlendMode: BlendMode,
-    opBlendAlpha: Alpha,
-}
+    | { operation: 'push' }
+    | { operation: 'atm-color' }
+    | { operation: 'shadows' }
+);
 
-type AtmosphereLayer = BaseLayer & {
-    source: 'atm-density',
-    operation: 'atm-color',
-}
-
-type ShadowLayer = BaseLayer & {
-    source: 'none',
-    operation: 'shadows',
-}
-
-type Layer =
-    | ConstantBlendLayer
-    | ConstantPushLayer
-    | ShadeLayer
-    | TextureBlendLayer
-    | TexturePushLayer
-    | PopLayer
-    | AtmosphereLayer
-    | ShadowLayer;
+// a layer already known to sample a texture
+type TextureLayer = Layer & { source: 'texture' };
 
 // if you change this, change the corresponding literals in layers.inc.glsl
 const NormalMapTextureIdx = 0;

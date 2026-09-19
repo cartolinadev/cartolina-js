@@ -1,5 +1,12 @@
 # Session log
 
+## 2026-09-19 — One declaration for the tile layer record
+
+Reading the layer record's field set meant assembling eight variant types,
+whose enumeration also fixed source and operation pairings the shader
+template does not restrict. The record is one declaration again: the common
+fields, what each source contributes, and what each operation does with it.
+
 ## 2026-09-19 — Reject shader directives inside block comments
 
 The template parser reads directives line by line, so a snippet inside a
