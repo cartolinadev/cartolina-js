@@ -119,7 +119,8 @@ The whole file is the implicit root snippet. Blocks use
 `//%end` are equivalent spellings. Names on closing directives must match.
 There are no references between snippets. Directive lines can separate
 GLSL tokens within an expression, so expressions use the same syntax as
-statement blocks.
+statement blocks. A directive inside a block comment is rejected, so
+commenting a region out leaves no snippet behind.
 
 A declaration without a modifier requires exactly one instance. `optional`
 allows zero or one, `multi` allows zero or more, and `multi required`

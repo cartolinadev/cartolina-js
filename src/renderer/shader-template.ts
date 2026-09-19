@@ -20,6 +20,7 @@ class ShaderTemplate {
             + '(?:[ \\t]+(optional|multi(?: required)?|choice'
             + '|loop[ \\t]+max\\([A-Za-z_]\\w*\\)))?$');
 
+        let commented = false;
         lines.forEach((text, index) => {
 
             const line = index + 1;
@@ -31,7 +32,13 @@ class ShaderTemplate {
             const directive = text.trimEnd().match(
                 /^\s*(?:#pragma[ \t]+|\/\/%)(snip\w*|end|counter)\b(.*)$/);
 
+            const insideComment = commented;
+            commented = this.blockComment(text, commented);
+
             if (directive) {
+
+                // commenting a region out must not leave its snippets behind
+                if (insideComment) fail('directive inside a block comment');
 
                 const [, command, argument] = directive;
                 if (command === 'counter') {
@@ -354,6 +361,32 @@ class ShaderTemplate {
                         `${at}.${child.name}`);
             }
         } // records
+    }
+
+    /** Follow block comments across lines; returns the state at line end. */
+    private blockComment(text: string, commented: boolean): boolean {
+
+        let offset = 0;
+        while (offset < text.length) {
+
+            if (commented) {
+
+                const blockClose = text.indexOf('*/', offset);
+                if (blockClose < 0) return true;
+                commented = false;
+                offset = blockClose + 2;
+                continue;
+            }
+
+            // a line comment hides the rest of the line, '/*' included
+            const lineComment = text.indexOf('//', offset);
+            const blockOpen = text.indexOf('/*', offset);
+            if (blockOpen < 0) return false;
+            if (lineComment >= 0 && lineComment < blockOpen) return false;
+            commented = true;
+            offset = blockOpen + 2;
+        }
+        return commented;
     }
 
     /** Parse `alias = name++`, `alias = --name` or `alias = name - 1`. */

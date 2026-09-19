@@ -1,5 +1,11 @@
 # Session log
 
+## 2026-09-19 — Reject shader directives inside block comments
+
+The template parser reads directives line by line, so a snippet inside a
+commented-out region still shaped the template. Such a directive is now an
+error when the template is built.
+
 ## 2026-09-19 — Tile shader template owns its register stacks
 
 Make the tile template readable as the stack machine it emits: push, pop
