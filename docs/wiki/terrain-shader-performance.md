@@ -108,8 +108,8 @@ sits in the geodata and label pipeline instead. That analysis lives in
 
 ## Authoring specialized shaders
 
-The tile fragment template owns statement order and GLSL expressions.
-The specializer supplies register allocation and a hierarchical expansion
+The tile fragment template owns statement order, GLSL expressions and
+register allocation. The specializer supplies a hierarchical expansion
 record; per-draw values remain uniforms. The template follows the shader's
 execution order so source selection and the operation consuming its result
 can be read together.
@@ -133,6 +133,33 @@ means zero instances, subject to the declared cardinality. Sibling order
 comes from the template. `${name}` refers to a declared parameter in the
 current snippet or an ancestor. Child data never inherits. Parameter
 shadowing and parameter/child name collisions are rejected.
+
+A template can declare integer counters with `#pragma counter name
+initial`, at the top level only. Each expansion starts them at their
+initial values. A snippet declaration may carry counter clauses after its
+parameter list: `counter(alias = name++)` gives the alias the counter's
+value and then increments it, `counter(alias = --name)` decrements it and
+gives the alias the result, and `counter(alias = name - 1)` gives the alias
+the value minus one and leaves the counter unchanged. `name` is a counter,
+or a parameter whose value is a counter's name. The alias is used like a
+parameter but is not a data key.
+Clauses take effect when the snippet is emitted, in template order, with
+`multi` instances in array order; a snippet that is not emitted changes
+nothing. An alias value below zero is an expansion error.
+
+`name(index) loop max(counter)` repeats its body with `index` running from
+zero up to the largest value the counter reached during the expansion. It
+takes no data and contains no snippets. It may precede the snippets that
+change the counter.
+
+The tile template keeps its two register stacks this way. Counters `c` and
+`n` hold the depth of the color and the normal stack, and the register
+declarations are loops over them. Each stack has its own push and pop
+snippet (`pushc`, `pushn`, `popc`, `popn`), which the specializer selects
+from the layer's target. Blend is the same arithmetic on either stack, so
+it is one snippet that receives the stack's counter name as a parameter.
+The specializer supplies no register names and no depths; a layer stack
+that pops more than it pushed fails expansion.
 
 Contracts are checked in all builds. Template construction checks nesting,
 names, cardinalities, and parameter declarations and uses. Expansion checks

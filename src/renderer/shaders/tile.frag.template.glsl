@@ -320,10 +320,16 @@ void main() {
 
     vec3 flatNormal = normalize(cross(dFdx(vFragPos), dFdy(vFragPos)));
 
-    #pragma snip normalRegisters(depth) multi required
+    // two register stacks, c for colors and n for normals: a counter holds
+    // the stack depth, register c<i> or n<i> holds the entry at depth i,
+    // and n0 is the flat normal
+    #pragma counter c 0
+    #pragma counter n 1
+
+    #pragma snip normalRegisters(depth) loop max(n)
         vec3 n${depth} = flatNormal;
     #pragma end normalRegisters
-    #pragma snip colorRegisters(depth) multi
+    #pragma snip colorRegisters(depth) loop max(c)
         vec3 c${depth};
     #pragma end colorRegisters
 
@@ -350,14 +356,18 @@ void main() {
                 vec4 op${idx} = vec4(flatNormal, 1.0);
             #pragma end normal-flat
 
-            #pragma snip shade(nTop, specular)
-                vec4 op${idx} = srcShade(${nTop}, flatNormal, ${specular},
+            #pragma snip shade(specular) counter(top = n - 1)
+                vec4 op${idx} = srcShade(n${top}, flatNormal, ${specular},
                     light, eye, renderFlags);
             #pragma end shade
 
-            #pragma snip pop(popReg)
-                vec4 op${idx} = vec4(${popReg}, 1.0);
-            #pragma end pop
+            #pragma snip popc counter(slot = --c)
+                vec4 op${idx} = vec4(c${slot}, 1.0);
+            #pragma end popc
+
+            #pragma snip popn counter(slot = --n)
+                vec4 op${idx} = vec4(n${slot}, 1.0);
+            #pragma end popn
 
             #pragma snip atm-density
                 vec4 op${idx} = vec4(vec3(vAtmDensity), 1.0);
@@ -374,50 +384,58 @@ void main() {
         #pragma end whitewash
 
         #pragma snip operation choice
-            #pragma snip push(reg)
-                ${reg} = op${idx}.xyz;
-            #pragma end push
+            #pragma snip pushc counter(slot = c++)
+                c${slot} = op${idx}.xyz;
+            #pragma end pushc
 
-            #pragma snip blend(base)
+            #pragma snip pushn counter(slot = n++)
+                n${slot} = op${idx}.xyz;
+            #pragma end pushn
+
+            #pragma snip blend(stack) counter(top = stack - 1)
+                // stack is c or n: the operand blends into that stack's top
                 #pragma snip method choice
                     #pragma snip standard
                         float op${idx}Alpha =
                             uLayers.layers[${idx}].p2.x * op${idx}.w;
                         #pragma snip mode choice
                             #pragma snip overlay
-                                ${base} = (1.0 - op${idx}Alpha) * ${base}
+                                ${stack}${top} =
+                                    (1.0 - op${idx}Alpha) * ${stack}${top}
                                     + op${idx}Alpha * op${idx}.xyz;
                             #pragma end overlay
                             #pragma snip add
-                                ${base} = ${base} + op${idx}Alpha * op${idx}.xyz;
+                                ${stack}${top} = ${stack}${top}
+                                    + op${idx}Alpha * op${idx}.xyz;
                             #pragma end add
                             #pragma snip multiply
-                                ${base} = (1.0 - op${idx}Alpha
-                                    * (1.0 - op${idx}.xyz)) * ${base};
+                                ${stack}${top} = (1.0 - op${idx}Alpha
+                                    * (1.0 - op${idx}.xyz)) * ${stack}${top};
                             #pragma end multiply
                         #pragma end mode
                     #pragma end standard
 
                     #pragma snip specular-multiply
-                        ${base} = blendSpecularMultiply(${base}, op${idx}, light);
+                        ${stack}${top} = blendSpecularMultiply(
+                            ${stack}${top}, op${idx}, light);
                     #pragma end specular-multiply
                 #pragma end method
             #pragma end blend
 
-            #pragma snip atm-color(reg)
-                ${reg} = atmColor(op${idx}.x, vec4(${reg}, 1.0)).xyz;
+            #pragma snip atm-color counter(top = c - 1)
+                c${top} = atmColor(op${idx}.x, vec4(c${top}, 1.0)).xyz;
             #pragma end atm-color
 
-            #pragma snip shadows(reg)
-                ${reg} = applyShadows(${reg}, eye);
+            #pragma snip shadows counter(top = c - 1)
+                c${top} = applyShadows(c${top}, eye);
             #pragma end shadows
         #pragma end operation
     #pragma end layers
 
     fragColor = vec4(
     #pragma snip finalColor choice
-        #pragma snip color(index)
-            c${index}
+        #pragma snip color counter(top = c - 1)
+            c${top}
         #pragma end color
         #pragma snip black
             vec3(0.0)

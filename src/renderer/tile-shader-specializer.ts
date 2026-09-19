@@ -11,9 +11,8 @@
  * constant colors), so no per-tile recompilation is needed —
  * programs are keyed by the structural shape of the layer stack.
  *
- * The template owns GLSL structure and expression composition. This
- * module supplies the register allocation and per-layer
- * expansion data.
+ * The template owns GLSL structure, expression composition and the
+ * register stacks. This module supplies per-layer expansion data.
  */
 
 
@@ -100,25 +99,20 @@ export function specializeFragmentSource(
     layers: LayerDesc[], discard: boolean, renderFlags: number,
 ): string {
 
-    let colorDepth = 0;
-    let normalDepth = 1;
-    let maxColorDepth = 0;
-    let maxNormalDepth = 1;
+    const active = layers.map(layer => isActive(layer, renderFlags));
     const records = layers.flatMap((layer, idx): ShaderTemplate.Data[] => {
 
         // idx stays the layer's index in the layer ubo
-        if (!isActive(layer, renderFlags)) return [];
+        if (!active[idx]) return [];
 
-        const depth = layer.target === 'color' ? colorDepth : normalDepth;
-        const register = layer.target === 'color' ? 'c' : 'n';
-        const popped = layer.source === 'pop';
+        // the target selects the color or the normal variant of a snippet
+        const color = layer.target === 'color';
         const source: ShaderTemplate.Data = {};
         const operation: ShaderTemplate.Data = {};
 
-        source[layer.source] = {};
-        if (popped) source.pop = { popReg: `${register}${depth - 1}` };
+        if (layer.source !== 'pop') source[layer.source] = {};
+        if (layer.source === 'pop') source[color ? 'popc' : 'popn'] = {};
         if (layer.source === 'shade') source.shade = {
-            nTop: `n${normalDepth - 1}`,
             specular: layer.srcShadeType === 'specular',
         };
         if (layer.source === 'texture') source.texture = {
@@ -134,32 +128,19 @@ export function specializeFragmentSource(
         };
 
         if (layer.operation === 'push')
-            operation.push = { reg: `${register}${depth}` };
+            operation[color ? 'pushc' : 'pushn'] = {};
         if (layer.operation === 'blend') {
 
             const mode = layer.opBlendMode!;
             operation.blend = {
-                base: `${register}${depth - (popped ? 2 : 1)}`,
+                stack: color ? 'c' : 'n',
                 method: mode === 'specular-multiply'
                     ? { [mode]: {} }
                     : { standard: { mode: { [mode]: {} } } },
             };
         }
         if (layer.operation === 'atm-color' || layer.operation === 'shadows')
-            operation[layer.operation] = { reg: `c${colorDepth - 1}` };
-
-        if (layer.operation === 'push') {
-
-            if (layer.target === 'color') colorDepth++;
-            if (layer.target === 'normal') normalDepth++;
-        }
-        if (popped) {
-
-            if (layer.target === 'color') colorDepth--;
-            if (layer.target === 'normal') normalDepth--;
-        }
-        maxColorDepth = Math.max(maxColorDepth, colorDepth);
-        maxNormalDepth = Math.max(maxNormalDepth, normalDepth);
+            operation[layer.operation] = {};
 
         return [{
             idx, source, operation,
@@ -167,18 +148,15 @@ export function specializeFragmentSource(
         }];
     });
 
-    // declare all stack registers at function scope; n0 holds the
-    // flat normal, the bottom of the normal stack
+    // without a color push the color stack is empty and the output black
+    const colored = layers.some((layer, idx) => active[idx]
+        && layer.target === 'color' && layer.operation === 'push');
+
     return template.expand({
         maskUniforms: discard ? {} : [],
         discard: discard ? {} : [],
-        normalRegisters: Array.from(
-            { length: maxNormalDepth }, (_, depth) => ({ depth })),
-        colorRegisters: Array.from(
-            { length: maxColorDepth }, (_, depth) => ({ depth })),
         layers: records,
-        finalColor: colorDepth >= 1
-            ? { color: { index: colorDepth - 1 } } : { black: {} },
+        finalColor: colored ? { color: {} } : { black: {} },
     });
 }
 

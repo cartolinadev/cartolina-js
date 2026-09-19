@@ -1,5 +1,13 @@
 # Session log
 
+## 2026-09-19 — Tile shader template owns its register stacks
+
+Make the tile template readable as the stack machine it emits: push, pop
+and blend snippets were plain assignments to register names computed by
+the specializer. Templates gain counters and counter-driven loops; the
+specializer supplies layer structure only, and an unbalanced layer stack
+fails expansion.
+
 ## 2026-09-19 — Resolve render flags when the tile shader is specialized
 
 Make register allocation in the specialized tile shader exact: a runtime
