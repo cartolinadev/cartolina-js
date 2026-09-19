@@ -43,6 +43,12 @@ then branch into more specific documents as needed.
 RFCs are numbered in a plain integer sequence; see the RFC protocol
 in [AGENTS.md](../../AGENTS.md).
 
+- RFC 14 [rfc14-vector-rendering.md](rfc14-vector-rendering.md) —
+  replace vector rendering: planar geometry with terrain height applied
+  on the GPU at draw time, draped fills and ground-width lines,
+  persistent budgeted label placement, batched drawing, a worker pool;
+  removes worker heightcoding and the rendering of delivered heights
+
 - RFC 12
   [rfc12-public-type-declarations.md](rfc12-public-type-declarations.md) —
   ship the public type declarations: export the public types from both
