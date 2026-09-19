@@ -12,6 +12,7 @@ import GpuFont from './gpu/font';
 import RenderInit from './init';
 import RenderDraw from './draw';
 import RendererRMap from './rmap';
+import LabelPlacement from './label-placement';
 
 import * as IlluminationMath from '../map/illumination';
 import type MapCamera from '../map/camera';
@@ -375,6 +376,13 @@ export class Renderer {
 
     // hit test
     lastHitPosition = [0,0,100];
+
+    /**
+     * Point label placement for a caller whose canvas shows a part of
+     * one larger image; null while labels are placed by what the canvas
+     * shows. See `LabelPlacement`.
+     */
+    labelPlacement: LabelPlacement | null = null;
 
     // encapsulated objects
     init : any;
@@ -943,6 +951,50 @@ installCamera(camera: MapCamera): void {
 
     this.mapCamera = camera;
     this.syncCameraState();
+}
+
+/**
+ * Makes the following frames collect the point labels they show and
+ * draw nothing, for a caller whose canvas shows a part of one larger
+ * image; see `LabelPlacement` for the steps.
+ *
+ * @param part where the part the canvas shows lies in the whole image
+ */
+collectLabels(part: LabelPlacement.Part): void {
+
+    this.labelPlacement = LabelPlacement.collect(part);
+    this.map.legacyMap?.markDirty();
+}
+
+/** The point labels the last frame collected; see `collectLabels`. */
+collectedLabels(): LabelPlacement.Label[] {
+
+    return this.labelPlacement?.collected ?? [];
+}
+
+/**
+ * Places the collected labels of all parts over the whole image.
+ *
+ * @param imageSize width and height of the whole image in CSS pixels
+ * @returns the keys of the placed labels, for `drawPlacedLabels`
+ */
+placeLabels(
+    labels: readonly LabelPlacement.Label[],
+    imageSize: readonly [number, number],
+): string[] {
+
+    return LabelPlacement.place(this, labels, imageSize);
+}
+
+/**
+ * Makes the following frames draw, of the point labels `LabelPlacement`
+ * covers, exactly those of the given keys; null returns placement to
+ * the frame.
+ */
+drawPlacedLabels(keys: readonly string[] | null): void {
+
+    this.labelPlacement = keys ? LabelPlacement.draw(keys) : null;
+    this.map.legacyMap?.markDirty();
 }
 
 /**

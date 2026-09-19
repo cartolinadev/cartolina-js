@@ -1,6 +1,6 @@
 {
   "name": "cartolina-js",
-  "version": "2.60.95-feature_hierarchical_shader_templates.a7a7e5f4",
+  "version": "2.60.100-feature_whole_image_label_placement.36723df8",
   "description": "A 3D terrain cartography engine",
   "main": "src/viewer/index.ts",
   "exports": {

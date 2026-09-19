@@ -882,6 +882,11 @@ GpuGroup.prototype.draw = function(mv, mvp, applyOrigin, tiltAngle, texelSize) {
             continue;
         }
 
+        // identifies the job to `LabelPlacement` across frames and
+        // across reloads of its vector tile
+        if (renderer.labelPlacement && !job.placementKey)
+            job.placementKey = this.placementKey + '/' + i;
+
         job.mv = mv;
         job.mvp = mvp;
         job.renderCounter = renderCounter;

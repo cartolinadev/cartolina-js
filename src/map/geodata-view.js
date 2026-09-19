@@ -400,6 +400,12 @@ MapGeodataView.prototype.draw = function(cameraPos) {
             var proj = renderer.mapCamera.geometry.projection32;
             mat4.multiply(proj, mv, mvp);
 
+            // the group's place in its layer, which a reload keeps
+            var tileId = this.tile ? this.tile.id.join('-') : '';
+
+            if (!group.placementKey)
+                group.placementKey = this.surface.id + '/' + tileId + '/' + i;
+
             group.draw(mv, mvp, null, tiltAngle,
                 (this.tile ? this.tile.texelSize : 1));
 

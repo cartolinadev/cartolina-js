@@ -26,6 +26,9 @@ var RendererRMap = function(renderer, blockSize, maxBlockRectangles) {
     this.rectanglesR = null;
     this.rectanglesRCount = 0;
     this.benevolentMargins = false;
+    this.ox = 0;
+    this.oy = 0;
+    this.imageSize = [1, 1];
     this.positionsBuffer = new Float64Array(256*4);
 };
 
@@ -35,8 +38,19 @@ RendererRMap.prototype.clear = function() {
 
     var size = renderer.gpu.currentRenderTarget.apparentSize;
 
-    this.sx2 = size[0];
-    this.sy2 = size[1];
+    // The grid spans the render target. When that shows a part of a
+    // larger image, as `LabelPlacement` is told, the grid spans the
+    // image: coordinates stay those of the render target, the bounds are
+    // the image's, and the blocks count from the image's top left corner
+    var part = renderer.labelPlacement && renderer.labelPlacement.part;
+    var imageSize = part ? part.imageSize : size;
+
+    this.ox = part ? part.origin[0] : 0;
+    this.oy = part ? part.origin[1] : 0;
+    this.imageSize = imageSize;
+
+    this.sx2 = imageSize[0];
+    this.sy2 = imageSize[1];
 
     //reduce by credits
     this.sy2 = Math.max(1, this.sy2 - 55);
@@ -51,15 +65,21 @@ RendererRMap.prototype.clear = function() {
     this.bx2 = 245;
     this.by2 = 45;
 
-    this.lx = Math.floor(size[0] * this.blockSizeFactor) + 1;
-    this.ly = Math.floor(size[1] * this.blockSizeFactor) + 1;
+    this.lx = Math.floor(imageSize[0] * this.blockSizeFactor) + 1;
+    this.ly = Math.floor(imageSize[1] * this.blockSizeFactor) + 1;
 
     if (renderer.marginFlags & 4096) {
         this.sx1 = Math.min(34, this.sx2);
-        this.sx2 = Math.max(1, size[0] - 34);
+        this.sx2 = Math.max(1, imageSize[0] - 34);
         this.sy1 = Math.min(50, this.sy2);
-        this.sy2 = Math.max(1, size[1] - 68);
+        this.sy2 = Math.max(1, imageSize[1] - 68);
     }
+
+    // image bounds in frame coordinates
+    this.sx1 -= this.ox;
+    this.sx2 -= this.ox;
+    this.sy1 -= this.oy;
+    this.sy2 -= this.oy;
 
     var totalNeeded = this.ly * this.lx;
     
@@ -173,8 +193,10 @@ RendererRMap.prototype._isInsideLabelInnerWindow = function(x1, y1, x2, y2) {
 
     var m = this.renderer.labelFreeMargins || [0,0,0,0]; // [top,right,bottom,left]
     if (!(m[0] || m[1] || m[2] || m[3])) { return true; }
-    var w = this.renderer.apparentSize[0], h = this.renderer.apparentSize[1];
-    var xMin = m[3], yMin = m[0], xMax = w - m[1], yMax = h - m[2];
+    // the margins run along the edges of the whole image
+    var w = this.imageSize[0], h = this.imageSize[1];
+    var xMin = m[3] - this.ox, yMin = m[0] - this.oy;
+    var xMax = w - m[1] - this.ox, yMax = h - m[2] - this.oy;
 
     // normalize
     var _x1 = x1, _y1 = y1, _x2 = x2, _y2 = y2;
@@ -222,6 +244,49 @@ RendererRMap.prototype.checkRectangle = function(x1, y1, x2, y2, y3) {
     return true;
 }
 
+/**
+ * Whether terrain hides a feature, by the depth hitmap.
+ *
+ * @param checkDepthMap `[x, y, reduce, offset]`: the feature's position
+ *   in apparent pixels of the frame and its reduce record, whose slot 4
+ *   is its distance from the eye and whose slot 7 receives the depth
+ *   difference
+ */
+RendererRMap.prototype.occluded = function(checkDepthMap) {
+    var renderer = this.renderer;
+
+    //console.log("Depth buffer ready!");
+
+    var reduce = checkDepthMap[2];
+
+    // If we're in per-pixel hitmap mode (<=2), only use the math fallback for very far distances.
+    // In copy-hitmap modes (>2), always use the hitmap (no per-label readback required).
+    // WARN: per-pixel hitmap mode is a performance killer, particularly in Chromium
+    var map = renderer.map.legacyMap;
+    var useFallback = (renderer.hitmapMode <= 2) && (reduce[4] > 10000000);
+    var depth = map.getScreenDepth(
+        checkDepthMap[0], checkDepthMap[1],
+        map.config.mapDMapDilatePx,
+        useFallback, 'apparent');
+
+    if (depth[0]) {
+
+        var delta = depth[1] - reduce[4];
+        reduce[7] = delta;
+
+        /* as we now apply dilation to make the depth rule more agressive, we relax
+         * it here a little: feature is considered occluded when the depth map
+         * sample is closer by a fixed fraction of its distance. */
+        //if (!renderer.drawHiddenLabels && delta < checkDepthMap[3]) {}
+        if (!renderer.drawHiddenLabels && - delta > 0.03 * reduce[4]) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
+
 RendererRMap.prototype.addRectangle = function(x1, y1, x2, y2, z, subjob, any, checkDepthMap) {
     var x, y, i, index, blockRectangles, blockRectanglesCount,
         rectangleIndex, t, renderer = this.renderer;
@@ -257,10 +322,10 @@ RendererRMap.prototype.addRectangle = function(x1, y1, x2, y2, z, subjob, any, c
         }
     }
 
-    var xx1 = Math.floor(x1 * this.blockSizeFactor);
-    var yy1 = Math.floor(y1 * this.blockSizeFactor);
-    var xx2 = Math.floor(x2 * this.blockSizeFactor);
-    var yy2 = Math.floor(y2 * this.blockSizeFactor);
+    var xx1 = Math.floor((x1 + this.ox) * this.blockSizeFactor);
+    var yy1 = Math.floor((y1 + this.oy) * this.blockSizeFactor);
+    var xx2 = Math.floor((x2 + this.ox) * this.blockSizeFactor);
+    var yy2 = Math.floor((y2 + this.oy) * this.blockSizeFactor);
 
     if (xx2 < 0 || yy2 < 0 || xx1 >= this.lx || yy1 >= this.ly) {
         return false;
@@ -343,34 +408,7 @@ RendererRMap.prototype.addRectangle = function(x1, y1, x2, y2, z, subjob, any, c
     }
 
     if (checkDepthMap) {
-    
-        //console.log("Depth buffer ready!");
-
-        var reduce = checkDepthMap[2];
-
-        // If we're in per-pixel hitmap mode (<=2), only use the math fallback for very far distances.
-        // In copy-hitmap modes (>2), always use the hitmap (no per-label readback required).
-        // WARN: per-pixel hitmap mode is a performance killer, particularly in Chromium
-        var map = renderer.map.legacyMap;
-        var useFallback = (renderer.hitmapMode <= 2) && (reduce[4] > 10000000);
-        var depth = map.getScreenDepth(
-            checkDepthMap[0], checkDepthMap[1],
-            map.config.mapDMapDilatePx,
-            useFallback, 'apparent');
-
-        if (depth[0]) {
-
-            var delta = depth[1] - reduce[4];
-            reduce[7] = delta;
-
-            /* as we now apply dilation to make the depth rule more agressive, we relax
-             * it here a little: feature is considered occluded when the depth map
-             * sample is closer by a fixed fraction of its distance. */
-            //if (!renderer.drawHiddenLabels && delta < checkDepthMap[3]) {}
-            if (!renderer.drawHiddenLabels && - delta > 0.03 * reduce[4]) {
-                return false;
-            }
-        }
+        if (this.occluded(checkDepthMap)) return false;
     } else {
         //console.log("Depth buffer not ready.");
     }
@@ -545,10 +583,10 @@ RendererRMap.prototype.addLineLabel = function(subjob, viewExtent) {
         yy = pbuff[pindex+1];
         r = pbuff[pindex+3];
 
-        xx1 = Math.floor((xx-r) * blockSizeFactor);
-        yy1 = Math.floor((yy-r) * blockSizeFactor);
-        xx2 = Math.floor((xx+r) * blockSizeFactor);
-        yy2 = Math.floor((yy+r) * blockSizeFactor);
+        xx1 = Math.floor((xx-r + this.ox) * blockSizeFactor);
+        yy1 = Math.floor((yy-r + this.oy) * blockSizeFactor);
+        xx2 = Math.floor((xx+r + this.ox) * blockSizeFactor);
+        yy2 = Math.floor((yy+r + this.oy) * blockSizeFactor);
 
         if (benevolentMargins) {
             if (xx2 < 0 || xx1 >= llx || yy2 < 0 || yy1 >= lly) {
@@ -617,10 +655,10 @@ RendererRMap.prototype.addLineLabel = function(subjob, viewExtent) {
         yy = pbuff[pindex+1];
         r = pbuff[pindex+3];
 
-        xx1 = Math.floor((xx-r) * blockSizeFactor);
-        yy1 = Math.floor((yy-r) * blockSizeFactor);
-        xx2 = Math.floor((xx+r) * blockSizeFactor);
-        yy2 = Math.floor((yy+r) * blockSizeFactor);
+        xx1 = Math.floor((xx-r + this.ox) * blockSizeFactor);
+        yy1 = Math.floor((yy-r + this.oy) * blockSizeFactor);
+        xx2 = Math.floor((xx+r + this.ox) * blockSizeFactor);
+        yy2 = Math.floor((yy+r + this.oy) * blockSizeFactor);
 
         if (benevolentMargins) {
             if (xx2 < 0 || xx1 >= llx || yy2 < 0 || yy1 >= lly) {
@@ -690,10 +728,10 @@ RendererRMap.prototype.removeRectangle = function(rectangleIndex) {
     //remove subjob
     rectangles[rectangleIndex+5] = null;
 
-    var xx1 = Math.floor(x1 * this.blockSizeFactor);
-    var yy1 = Math.floor(y1 * this.blockSizeFactor);
-    var xx2 = Math.floor(x2 * this.blockSizeFactor);
-    var yy2 = Math.floor(y2 * this.blockSizeFactor);
+    var xx1 = Math.floor((x1 + this.ox) * this.blockSizeFactor);
+    var yy1 = Math.floor((y1 + this.oy) * this.blockSizeFactor);
+    var xx2 = Math.floor((x2 + this.ox) * this.blockSizeFactor);
+    var yy2 = Math.floor((y2 + this.oy) * this.blockSizeFactor);
 
     if (xx1 < 0) xx1 = 0;
     if (xx2 >= this.lx) xx2 = this.lx - 1;
@@ -726,26 +764,12 @@ RendererRMap.prototype.removeRectangle = function(rectangleIndex) {
 RendererRMap.prototype.processRectangles = function(gpu, gl, renderer, screenPixelSize) {
     var rectangles = this.rectangles;
     var rectangles2 = this.rectangles2;
-    var rectanglesR = this.rectanglesR;
     var draw = renderer.draw;
 
-    // second pass
-    // add removed rectangles
-    for (var i = 0, li = this.rectanglesRCount; i < li; i+=6) {
-        var x1 = rectanglesR[i],
-            y1 = rectanglesR[i+1],
-            x2 = rectanglesR[i+2],
-            y2 = rectanglesR[i+3],
-            z = rectanglesR[i+4],
-            subjob = rectanglesR[i+5];
-
-        this.addRectangle(x1, y1, x2, y2, z, subjob);
-    }
-
-    this.rectanglesRCount = 0;
+    this.readdRemoved();
 
     //labels
-    for (i = 0, li = this.rectanglesCount; i < li; i+=6) {
+    for (var i = 0, li = this.rectanglesCount; i < li; i+=6) {
         var subjob = rectangles[i+5];
 
         if (subjob) {
@@ -781,6 +805,30 @@ RendererRMap.prototype.processRectangles = function(gpu, gl, renderer, screenPix
     }
 
     this.clear();
+};
+
+
+/**
+ * Places again the rectangles a stronger one displaced, where they now
+ * fit.
+ */
+RendererRMap.prototype.readdRemoved = function() {
+    var rectanglesR = this.rectanglesR;
+
+    // second pass
+    // add removed rectangles
+    for (var i = 0, li = this.rectanglesRCount; i < li; i+=6) {
+        var x1 = rectanglesR[i],
+            y1 = rectanglesR[i+1],
+            x2 = rectanglesR[i+2],
+            y2 = rectanglesR[i+3],
+            z = rectanglesR[i+4],
+            subjob = rectanglesR[i+5];
+
+        this.addRectangle(x1, y1, x2, y2, z, subjob);
+    }
+
+    this.rectanglesRCount = 0;
 };
 
 export default RendererRMap;

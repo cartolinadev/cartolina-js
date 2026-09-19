@@ -1165,8 +1165,14 @@ class Map {
         gpu.setState(mapDraw.drawTileState);
         if (this.overrides.drawEarth) {
 
+            // A frame that only collects labels shows nothing, so it
+            // draws no terrain. What a collected label reads of the
+            // terrain comes from the elevation and depth passes.
+            const collectsLabels = !!renderer.labelPlacement?.collected;
+
             // draw mesh tiles
-            if (this.surfaceList().length > 0) this.drawColorTerrain();
+            if (this.surfaceList().length > 0 && !collectsLabels)
+                this.drawColorTerrain();
 
             // draw free layers
             const freeLayers = legacyMap.freeLayerSequence;

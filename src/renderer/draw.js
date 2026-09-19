@@ -4,6 +4,7 @@ import * as math from '../utils/math';
 import {processGMap as processGMap_, processGMap4 as processGMap4_, processGMap5 as processGMap5_,
         processGMap6 as processGMap6_, processGMap7 as processGMap7_, radixDepthSortFeatures as radixDepthSortFeatures_ } from './gmap';
 import * as vts from '../constants';
+import LabelPlacement from './label-placement';
 
 //get rid of compiler mess
 var vec3 = vec3_, mat4 = mat4_;
@@ -496,6 +497,12 @@ RendererDraw.prototype.drawGpuJobs = function(viewExtent) {
         this.rmap.clear();
     }
 
+    // a frame that collects labels starts with none
+    var collectsLabels = renderer.labelPlacement && !hitmapRender
+        && renderer.labelPlacement.collected;
+
+    if (collectsLabels) renderer.labelPlacement.collected = [];
+
     renderer.gmapIndex = 0;
     renderer.gmapUseVersion = 1;
 
@@ -893,7 +900,38 @@ RendererDraw.prototype.processNoOverlap = function(renderer, job, pp, p1, p2, ca
 
     var reduce78 = (job.reduce && (job.reduce[0] >= 7 && job.reduce[0] <= 11));
 
-    if (!renderer.drawAllLabels && job.noOverlap) { 
+    // placement taken over from the frame; see `LabelPlacement`
+    var placement = renderer.labelPlacement;
+
+    if (placement && LabelPlacement.covers(job)) {
+
+        var geometry = renderer.mapCamera.geometry;
+
+        if (!pp) pp = renderer.project2(
+            job.center2, geometry.mvp, geometry.eye, true);
+
+        res.pp = pp;
+
+        // the hit pass draws the placed labels, and collects none
+        if (renderer.onlyHitLayers && placement.collected) return res;
+
+        // a placed label draws the way the collision grid draws its own
+        if (placement.admit(renderer, job, pp, stickShift)) {
+
+            var size = renderer.apparentSize;
+
+            renderer.drawnJobs++;
+            this.drawGpuSubJob(this.gpu, this.gl, renderer,
+                [1.0 / size[0], 1.0 / size[1]],
+                [job, stickShift, texture, files, color, pp, true, pp[2],
+                    job.noOverlap],
+                null, viewExtent);
+        }
+
+        return res;
+    }
+
+    if (!renderer.drawAllLabels && job.noOverlap) {
 
         if (!pp) {
             //if (job.type == vts.JOB_LINE_LABEL) {
@@ -1059,6 +1097,15 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
     if (!job.ready) {
         return;
     }
+
+    // a frame that only collects labels draws no lines, polygons or
+    // line labels
+    var collectsLabels = renderer.labelPlacement
+        && renderer.labelPlacement.collected;
+
+    if (collectsLabels && job.type != vts.JOB_ICON
+        && job.type != vts.JOB_LABEL && job.type != vts.JOB_PACK
+        && job.type != vts.JOB_VSPOINT) return;
 
     //if (!(job.tile.id[0] == 14 && job.tile.id[1] == 4383 && job.tile.id[2] == 2863)) {
       //  return;
@@ -1820,6 +1867,8 @@ RendererDraw.prototype.drawGpuJob = function(gpu, gl, renderer, job, screenPixel
                             sjob.renderCounter = job.renderCounter;
                             sjob.localTilt = localTilt;
                             sjob.id = job.id;
+                            sjob.placementKey =
+                                job.placementKey + '/' + i + '/' + j;
                             this.drawGpuJob(gpu, gl, renderer, sjob, screenPixelSize, advancedHitPass, ignoreFilters, viewExtent);
                         }
                     }

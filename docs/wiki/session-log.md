@@ -1,5 +1,21 @@
 # Session log
 
+## 2026-09-19 — Label placement over an image larger than the canvas
+
+The map places point labels by what the canvas shows, so a caller whose
+canvas shows parts of one larger image gets different decisions about a
+label two parts share. It can now have them decided once, through
+`LabelPlacement`: the map draws nothing and collects the point labels
+each part shows, the collected labels of all parts are placed once over
+the whole image, and the map then draws the placed labels. The caller
+states where a part lies in the image.
+
+A label is collected only while the canvas shows it. A placement
+decision reads the label's anchor height and the depth hitmap, and both
+are right only for ground the canvas shows: an anchor outside it sits
+on coarse elevation store heights, up to 35 pixels from its place in
+the complex-terrain case.
+
 ## 2026-09-19 — Drop the flat-normal layer source
 
 The layer record's source set no longer includes a flat normal, so its
