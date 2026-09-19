@@ -45,15 +45,24 @@ export type LayerDesc = {
 
 
 /**
- * Cache key from the layer-stack shape.
+ * Cache key from the layer-stack shape and the render flags the
+ * stack refers to.
+ * @param renderFlags the frame's `Renderer.RenderFlags` bits
  */
 export function layerSignature(
-    layers: LayerDesc[],
+    layers: LayerDesc[], renderFlags: number,
 ): string {
 
     const parts: string[] = [];
 
     for (const layer of layers) {
+
+        // a layer left out of the program contributes no shape
+        if (!isActive(layer, renderFlags)) {
+
+            parts.push('-');
+            continue;
+        }
 
         let key =
             `${layer.target[0]}`
@@ -74,9 +83,6 @@ export function layerSignature(
         if (layer.operation === 'blend')
             key += layer.opBlendMode![0];
 
-        if (layer.flagMask)
-            key += `f${layer.flagMask}`;
-
         parts.push(key);
     }
 
@@ -84,16 +90,24 @@ export function layerSignature(
 }
 
 
-/** Build expansion data without assembling GLSL expressions or statements. */
+/**
+ * Build expansion data without assembling GLSL expressions or statements.
+ * A layer whose `flagMask` bits are not all set in `renderFlags` is left
+ * out of the program.
+ * @param renderFlags the frame's `Renderer.RenderFlags` bits
+ */
 export function specializeFragmentSource(
-    layers: LayerDesc[], discard: boolean,
+    layers: LayerDesc[], discard: boolean, renderFlags: number,
 ): string {
 
     let colorDepth = 0;
     let normalDepth = 1;
     let maxColorDepth = 0;
     let maxNormalDepth = 1;
-    const records = layers.map((layer, idx): ShaderTemplate.Data => {
+    const records = layers.flatMap((layer, idx): ShaderTemplate.Data[] => {
+
+        // idx stays the layer's index in the layer ubo
+        if (!isActive(layer, renderFlags)) return [];
 
         const depth = layer.target === 'color' ? colorDepth : normalDepth;
         const register = layer.target === 'color' ? 'c' : 'n';
@@ -147,18 +161,14 @@ export function specializeFragmentSource(
         maxColorDepth = Math.max(maxColorDepth, colorDepth);
         maxNormalDepth = Math.max(maxNormalDepth, normalDepth);
 
-        return {
+        return [{
             idx, source, operation,
-            guardOpen: layer.flagMask ? { flagMask: layer.flagMask } : [],
-            guardClose: layer.flagMask ? {} : [],
             whitewash: layer.target === 'color' ? {} : [],
-        };
+        }];
     });
 
-    // declare all stack registers at function scope; normal
-    // registers start at flatNormal so a runtime-skipped push
-    // (a flag-gated normal layer) leaves the stack top at the
-    // flat normal, matching the interpreter's runtime stack
+    // declare all stack registers at function scope; n0 holds the
+    // flat normal, the bottom of the normal stack
     return template.expand({
         maskUniforms: discard ? {} : [],
         discard: discard ? {} : [],
@@ -170,6 +180,13 @@ export function specializeFragmentSource(
         finalColor: colorDepth >= 1
             ? { color: { index: colorDepth - 1 } } : { black: {} },
     });
+}
+
+
+/** True when every render flag the layer requires is set. */
+function isActive(layer: LayerDesc, renderFlags: number): boolean {
+
+    return (renderFlags & layer.flagMask) === layer.flagMask;
 }
 
 

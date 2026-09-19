@@ -1,5 +1,12 @@
 # Session log
 
+## 2026-09-19 — Resolve render flags when the tile shader is specialized
+
+Make register allocation in the specialized tile shader exact: a runtime
+flag test around a push or pop left the stack depth unknown to the
+specializer. Layers whose render flags are off are now left out of the
+program, and the flags a stack refers to are part of the program cache key.
+
 ## 2026-09-18 — Specialize terrain discard coverage
 
 Bring mask coverage into shader specialization: optional snippets select

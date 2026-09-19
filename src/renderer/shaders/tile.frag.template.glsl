@@ -328,10 +328,6 @@ void main() {
     #pragma end colorRegisters
 
     #pragma snip layers(idx) multi
-        #pragma snip guardOpen(flagMask) optional
-            if ((renderFlags & ${flagMask}) == ${flagMask}) {
-        #pragma end guardOpen
-
         #pragma snip source choice
             #pragma snip constant
                 vec4 op${idx} = vec4(uLayers.layers[${idx}].p1.xyz, 1.0);
@@ -416,10 +412,6 @@ void main() {
                 ${reg} = applyShadows(${reg}, eye);
             #pragma end shadows
         #pragma end operation
-
-        #pragma snip guardClose optional
-            }
-        #pragma end guardClose
     #pragma end layers
 
     fragColor = vec4(

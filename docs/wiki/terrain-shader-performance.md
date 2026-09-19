@@ -147,6 +147,14 @@ removed; other text is preserved and substitutions are literal. The
 specializer supplies no indentation, and the expander does not reformat
 GLSL or interpret substituted values as template syntax.
 
+Render flags are resolved when the program is built. A layer carries the
+flags it requires; when one of them is off in the frame, the layer is left
+out of the program, so the stack depth at every statement is known. The
+program cache key records, per layer, whether it is present. Changing a
+flag that the stack refers to compiles one more program. The shading-mode
+flags and the normal-map flag read inside `srcShade` remain runtime tests;
+they do not change the stack.
+
 Mask coverage is a structural shader choice. The discard variant includes
 mask uniforms and the coverage test; the discard-free variant contains
 neither. Both variants remain separately cached, and mask enablement within

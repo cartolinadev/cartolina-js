@@ -217,6 +217,10 @@ export class Renderer {
         { [key: string]: GpuProgram | undefined }
         = {};
 
+    // render flags of the current frame, as written to the frame ubo
+    private renderFlags_: Renderer.RenderFlags
+        = Renderer.RenderFlags.FlagNone;
+
     private frustumVao_: Optional<WebGLVertexArrayObject> = null;
     private frustumState_: Optional<GpuDevice.State> = null;
 
@@ -492,13 +496,16 @@ programTileSpecialized(
     discard: boolean,
 ): GpuProgram {
 
-    const sig = tileShader.layerSignature(layers);
+    // the frame's render flags select which layers the program contains
+    const flags = this.renderFlags_;
+    const sig = tileShader.layerSignature(layers, flags);
     const cacheKey = discard ? `d|${sig}` : sig;
 
     const cached = this.specializedPrograms[cacheKey];
     if (cached) return cached;
 
-    const fragSource = tileShader.specializeFragmentSource(layers, discard);
+    const fragSource = tileShader.specializeFragmentSource(
+        layers, discard, flags);
 
     const count = Object.keys(this.specializedPrograms).length;
 
@@ -1084,6 +1091,7 @@ updateBuffers(viewExtent: number) {
     if (d.flagShadingSlope  ?? cfg.mapShadingSlope)      renderFlags |= Renderer.RenderFlags.FlagShadingSlope;
     if (d.flagShadingAspect ?? cfg.mapShadingAspect)     renderFlags |= Renderer.RenderFlags.FlagShadingAspect;
 
+    this.renderFlags_ = renderFlags;
     data.renderFlags = Renderer.encodeRenderFlags(renderFlags);
 
     // clip params; y carries the fallback-coverage discard threshold
