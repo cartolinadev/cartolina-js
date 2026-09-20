@@ -1,6 +1,5 @@
 /*
- * label-placement.ts - place point labels over an image larger than the
- * canvas
+ * label-placement.ts - place point labels across partial-image renders
  */
 
 import * as constants from '../constants';
@@ -49,8 +48,6 @@ class LabelPlacement {
         for (const draw of this.draws_) draw();
         this.draws_.length = 0;
     }
-
-    private readonly draws_: (() => void)[] = [];
 
     /** A placement that collects the labels of a part of the image. */
     static collect(part: LabelPlacement.Part): LabelPlacement {
@@ -281,6 +278,7 @@ class LabelPlacement {
         this.collected = placed ? null : [];
     }
 
+    private readonly draws_: (() => void)[] = [];
     private readonly placed_: Map<string, LabelPlacement.Label> | null;
 }
 

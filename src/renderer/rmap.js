@@ -58,12 +58,12 @@ RendererRMap.prototype.clear = function() {
     this.sx1 = 1;
 
     //compass size
-    this.cx2 = 135;
-    this.cy1 = size[1] - 145;
+    this.cx2 = 135 - this.ox;
+    this.cy1 = imageSize[1] - 145 - this.oy;
 
     //search bar size
-    this.bx2 = 245;
-    this.by2 = 45;
+    this.bx2 = 245 - this.ox;
+    this.by2 = 45 - this.oy;
 
     this.lx = Math.floor(imageSize[0] * this.blockSizeFactor) + 1;
     this.ly = Math.floor(imageSize[1] * this.blockSizeFactor) + 1;

@@ -23,6 +23,29 @@ existing entry, even one added earlier in the same session. Assign the
 next entry the number one higher than the highest number used so far
 across this file and [backlog-archive.md](backlog-archive.md).**
 
+<a id="backlog-80"></a>
+## 80. BUG: replay labels whose source job is outside the current part
+
+**Opened:** 2026-09-20
+**Status:** open
+**Related:** `src/renderer/label-placement.ts`,
+`src/renderer/draw.js`
+
+Whole-image placement retains the accepted position and key of a point
+label, but drawing a part still begins with the geodata jobs selected for
+that part. A label whose anchor lies in another part can extend into the
+current one without its vector tile being selected there. Its accepted
+record then has no local job to replay, and framebuffer clipping removes
+the pixels outside the anchor's part.
+
+Replay must make an accepted label drawable in every part its geometry
+intersects without relying on overlap between the parts or on the source
+vector tile being selected in each one. Expanding the parts is not the
+contract: no fixed expansion is sufficient for every label size, and
+expansion makes independent rendering increasingly expensive.
+
+---
+
 <a id="backlog-79"></a>
 ## 79. REFACTOR: one draw traversal for terrain and vector tiles
 

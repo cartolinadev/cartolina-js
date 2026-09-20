@@ -2,5 +2,5 @@
 // Do not edit manually.
 
 export default function getVersion(): string {
-    return '2.60.101-feature_whole_image_label_placement.3ec21710';
+    return '2.60.102-feature_whole_image_label_placement.9328672a';
 }

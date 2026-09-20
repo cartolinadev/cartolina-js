@@ -1,5 +1,11 @@
 # Session log
 
+## 2026-09-20 — Place UI exclusions in whole-image coordinates
+
+Keep compass and search exclusions at the image edges while point labels
+are collected or placed for one part of a larger image. Their bounds now
+use the same origin and image size as the collision grid.
+
 ## 2026-09-20 — Preserve accepted label geometry and draw order
 
 Whole-image label replay now retains the accepted screen position,
@@ -21,9 +27,7 @@ states where a part lies in the image.
 
 A label is collected only while the canvas shows it. A placement
 decision reads the label's anchor height and the depth hitmap, and both
-are right only for ground the canvas shows: an anchor outside it sits
-on coarse elevation store heights, up to 35 pixels from its place in
-the complex-terrain case.
+describe the ground the canvas shows.
 
 ## 2026-09-19 — Drop the flat-normal layer source
 

@@ -1,6 +1,6 @@
 {
   "name": "cartolina-js",
-  "version": "2.60.101-feature_whole_image_label_placement.3ec21710",
+  "version": "2.60.102-feature_whole_image_label_placement.9328672a",
   "description": "A 3D terrain cartography engine",
   "main": "src/viewer/index.ts",
   "exports": {
