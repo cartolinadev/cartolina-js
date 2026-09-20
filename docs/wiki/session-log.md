@@ -1,5 +1,14 @@
 # Session log
 
+## 2026-09-20 — Preserve accepted label geometry and draw order
+
+Whole-image label replay now retains the accepted screen position,
+depth and stick offset, translated by the current part's origin. Local
+terrain geometry can differ outside a part's view, so reprojecting the
+same selected key independently did not preserve its placement. Replay
+also defers labels until geometry at their draw level has finished,
+matching ordinary label rendering.
+
 ## 2026-09-19 — Label placement over an image larger than the canvas
 
 The map places point labels by what the canvas shows, so a caller whose

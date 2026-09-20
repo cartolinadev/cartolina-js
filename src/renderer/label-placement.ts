@@ -37,16 +37,39 @@ import type Renderer from './renderer';
  */
 class LabelPlacement {
 
+    /** Retain accepted draws until geometry at their draw level is done. */
+    defer(draw: () => void): void {
+
+        this.draws_.push(draw);
+    }
+
+    /** Draw accepted labels at the normal deferred-label stage. */
+    flush(): void {
+
+        for (const draw of this.draws_) draw();
+        this.draws_.length = 0;
+    }
+
+    private readonly draws_: (() => void)[] = [];
+
     /** A placement that collects the labels of a part of the image. */
     static collect(part: LabelPlacement.Part): LabelPlacement {
 
         return new LabelPlacement(part, null);
     }
 
-    /** A placement that draws the labels of the given keys. */
-    static draw(keys: Iterable<string>): LabelPlacement {
+    /** Replay accepted labels at their recorded sheet positions. */
+    static draw(labels: readonly LabelPlacement.Label[],
+        origin: readonly [number, number]): LabelPlacement {
 
-        return new LabelPlacement(null, new Set(keys));
+        return new LabelPlacement(null,
+            new Map(labels.map(label => [label.key, label])), origin);
+    }
+
+    /** The accepted geometry, measured in the part that owns its anchor. */
+    placed(key: string): LabelPlacement.Label | undefined {
+
+        return this.placed_?.get(key);
     }
 
     /**
@@ -54,18 +77,18 @@ class LabelPlacement {
      * size would place them.
      *
      * @param imageSize width and height of the whole image in CSS pixels
-     * @returns the keys of the placed labels
+     * @returns accepted labels with their geometry in image coordinates
      */
     static place(
         renderer: Renderer,
         labels: readonly LabelPlacement.Label[],
         imageSize: readonly [number, number],
-    ): string[] {
+    ): LabelPlacement.Label[] {
 
         const rmap = renderer.rmap;
         const config = renderer.config;
         const installed = renderer.labelPlacement;
-        const placed: string[] = [];
+        const placed: LabelPlacement.Label[] = [];
 
         // the collision grid spans the whole image while this runs
         renderer.labelPlacement = new LabelPlacement(
@@ -84,7 +107,7 @@ class LabelPlacement {
 
                 const [x, y] = label.position;
                 const [left, top, right, bottom] = label.rectangle;
-                const subjob = [{ key: label.key }, label.stickShift];
+                const subjob = [label, label.stickShift];
 
                 if (rmap.addRectangle(x + left, y + top, x + right,
                         y + bottom, label.priority, subjob, any))
@@ -131,7 +154,7 @@ class LabelPlacement {
             for (let index = 0; index < rmap.rectanglesCount; index += 6) {
 
                 const subjob = rmap.rectangles[index + 5];
-                if (subjob) placed.push(subjob[0].key);
+                if (subjob) placed.push(subjob[0]);
             }
         } // for each level
 
@@ -236,6 +259,7 @@ class LabelPlacement {
             key: job.placementKey,
             zIndex: job.zIndex,
             position: [x + origin[0], y + origin[1]],
+            depth,
             rectangle: [left, top, right, bottom],
             stickShift,
             priority,
@@ -248,7 +272,8 @@ class LabelPlacement {
 
     private constructor(
         part: LabelPlacement.Part | null,
-        placed: Set<string> | null,
+        placed: Map<string, LabelPlacement.Label> | null,
+        readonly origin: readonly [number, number] = [0, 0],
     ) {
 
         this.part = part;
@@ -256,7 +281,7 @@ class LabelPlacement {
         this.collected = placed ? null : [];
     }
 
-    private readonly placed_: Set<string> | null;
+    private readonly placed_: Map<string, LabelPlacement.Label> | null;
 }
 
 /** The `scr-count7` reduce mode in slot 0 of a job's reduce record. */
@@ -294,6 +319,9 @@ namespace LabelPlacement {
 
         /** The anchor in CSS pixels of the whole image, y down. */
         position: [number, number];
+
+        /** Anchor depth, shared by crops of the same image projection. */
+        depth: number;
 
         /** The overlap rectangle about the anchor: left, top, right,
          * bottom. */

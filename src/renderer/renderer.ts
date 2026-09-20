@@ -976,24 +976,25 @@ collectedLabels(): LabelPlacement.Label[] {
  * Places the collected labels of all parts over the whole image.
  *
  * @param imageSize width and height of the whole image in CSS pixels
- * @returns the keys of the placed labels, for `drawPlacedLabels`
+ * @returns accepted label records, for `drawPlacedLabels`
  */
 placeLabels(
     labels: readonly LabelPlacement.Label[],
     imageSize: readonly [number, number],
-): string[] {
+): LabelPlacement.Label[] {
 
     return LabelPlacement.place(this, labels, imageSize);
 }
 
 /**
  * Makes the following frames draw, of the point labels `LabelPlacement`
- * covers, exactly those of the given keys; null returns placement to
- * the frame.
+ * covers, the accepted records at their recorded positions; null returns
+ * placement to the frame. The origin locates this canvas in the image.
  */
-drawPlacedLabels(keys: readonly string[] | null): void {
+drawPlacedLabels(labels: readonly LabelPlacement.Label[] | null,
+    origin: readonly [number, number] = [0, 0]): void {
 
-    this.labelPlacement = keys ? LabelPlacement.draw(keys) : null;
+    this.labelPlacement = labels ? LabelPlacement.draw(labels, origin) : null;
     this.map.legacyMap?.markDirty();
 }
 

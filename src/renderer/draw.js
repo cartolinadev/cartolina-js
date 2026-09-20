@@ -604,6 +604,8 @@ RendererDraw.prototype.drawGpuJobs = function(viewExtent) {
             rmap.processRectangles(gpu, gl, renderer, screenPixelSize);
         }
 
+        if (renderer.labelPlacement) renderer.labelPlacement.flush();
+
         renderer.jobsTimer4 += performance.now() - renderer.jobsTimer3;
 
         //lj2 = jobZBuffer2Size[i]; //probably no op
@@ -919,13 +921,23 @@ RendererDraw.prototype.processNoOverlap = function(renderer, job, pp, p1, p2, ca
         if (placement.admit(renderer, job, pp, stickShift)) {
 
             var size = renderer.apparentSize;
+            var accepted = placement.placed(job.placementKey);
 
-            renderer.drawnJobs++;
-            this.drawGpuSubJob(this.gpu, this.gl, renderer,
-                [1.0 / size[0], 1.0 / size[1]],
-                [job, stickShift, texture, files, color, pp, true, pp[2],
-                    job.noOverlap],
-                null, viewExtent);
+            if (accepted) {
+                pp = [accepted.position[0] - placement.origin[0],
+                    accepted.position[1] - placement.origin[1],
+                    accepted.depth];
+                stickShift = accepted.stickShift;
+            }
+
+            placement.defer(() => {
+                renderer.drawnJobs++;
+                this.drawGpuSubJob(this.gpu, this.gl, renderer,
+                    [1.0 / size[0], 1.0 / size[1]],
+                    [job, stickShift, texture, files, color, pp, true, pp[2],
+                        job.noOverlap],
+                    null, viewExtent);
+            });
         }
 
         return res;
